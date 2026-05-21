@@ -13,11 +13,11 @@ internal import Combine
 class NetworkMonitor: ObservableObject{
     
     @Published var networkAdapters: [String] = []
+    @Published var seenWifiNetworks: [String] = []
     
     private var timer: Timer?
     
     func start() {
-        print("Starting Network Monitor")
         refresh()
         
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
@@ -33,14 +33,15 @@ class NetworkMonitor: ObservableObject{
     }
     
     func refresh() {
-        let output = NetworkManager.getAdapters()
-        
-        let newAdapters = output
-        
-        newAdapters.forEach { print($0) }
+        let newAdapters = NetworkManager.getAdapters()
+        let wifiNetworks = NetworkManager.visibleWiFiNetworks()
         
         if networkAdapters != newAdapters {
             networkAdapters = newAdapters
+        }
+        
+        if seenWifiNetworks != wifiNetworks {
+            seenWifiNetworks = wifiNetworks
         }
         
     }

@@ -17,19 +17,32 @@ struct AdapterRowView: View {
     var body: some View {
         Button(action: onSelect) {
             HStack {
-                Label(adapter, systemImage: "network")
+                Label{
+                    Text(adapter).font(.default)
+                } icon:{
+                    Image(systemName: "wifi")
+                        .font(.title3)
+                        .frame(width: 28, height: 28)
+                        .background {
+                            Circle()
+                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.12))
+                        }
+                }
                 
                 Spacer()
                 
-                if isSelected{
-                    Image(systemName: "checkmark")
-                }
+                Image(systemName: "lock")
+                
             }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .foregroundStyle(.white)
         }
         .buttonStyle(.borderless)
+        
         .background {
-            if isSelected || isHovered {
-                RoundedRectangle(cornerRadius: 6)
+            if isHovered {
+                RoundedRectangle(cornerRadius: 12)
                     .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08))
             }
         }

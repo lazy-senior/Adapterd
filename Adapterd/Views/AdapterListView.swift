@@ -12,8 +12,16 @@ struct AdapterListView: View {
     @Binding var selectedAdapter: String
     
     var body: some View {
-        ForEach(adapters,id: \.self) { adapter in
-            AdapterRowView(adapter: adapter, isSelected: adapter == selectedAdapter, onSelect: { selectedAdapter = adapter })
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Netzwerke")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .padding(.horizontal, 4)
+
+            ForEach(adapters, id: \.self) { adapter in
+                AdapterRowView(adapter: adapter, isSelected: adapter == selectedAdapter, onSelect: { selectedAdapter = adapter })
+            }
         }
     }
 }

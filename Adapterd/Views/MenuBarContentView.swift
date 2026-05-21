@@ -10,16 +10,25 @@ import SwiftUI
 
 struct MenuBarContentView: View {
     @StateObject private var monitor = NetworkMonitor()
+    
     @State private var selectedAdapter: String = ""
     @State private var selection: String = "wifi"
+    
+    @State private var wifiEnabled: Bool = true
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             AdapterPickerView(selection: $selection)
 
             Divider()
-                .padding(.vertical, 12)
-        
+                .padding(.vertical, 8)
+            
+            WifiToggleView(enabled: $wifiEnabled)
+                .padding(.horizontal, 8)
+            
+            Divider()
+                .padding(.vertical, 8)
+            
             AdapterListView(
                 adapters: monitor.networkAdapters,
                 selectedAdapter: $selectedAdapter
@@ -27,7 +36,7 @@ struct MenuBarContentView: View {
             
         }
         .listStyle(.inset)
-        .padding(12)
+        .padding(8)
         .frame(width: 320)
         .onAppear {
             monitor.start()

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CoreWLAN
 
 class NetworkManager{
     static func getAdapters() -> [String] {
@@ -21,7 +22,7 @@ class NetworkManager{
             process.waitUntilExit()
             
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-
+            
             if let output = String(data: data, encoding: .utf8) {
                 return output
                     .split(separator: "\n")
@@ -35,6 +36,24 @@ class NetworkManager{
         } catch {
             print(error.localizedDescription)
             return [error.localizedDescription]
+        }
+    }
+    
+    
+    static func visibleWiFiNetworks() -> [String] {
+        guard let interface = CWWiFiClient.shared().interface() else {
+            return []
+        }
+        
+        do {
+            let networks = try interface.scanForNetworks(withName: nil)
+            
+            return networks
+                .compactMap(\.ssid)
+                .sorted()
+        } catch {
+            print("Wi-Fi scan failed:", error)
+            return []
         }
     }
 }
