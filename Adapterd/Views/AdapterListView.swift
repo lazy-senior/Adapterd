@@ -11,30 +11,18 @@ struct AdapterListView: View {
     var adapters: [String]
     var isLoading: Bool
     @Binding var selectedAdapter: String
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Adapter")
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
 
-            if isLoading && adapters.isEmpty {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .controlSize(.small)
-                    Spacer()
-                }
-                .padding(.vertical, 8)
-            } else {
-                ForEach(adapters, id: \.self) { adapter in
-                    AdapterRowView(adapter: adapter, isSelected: adapter == selectedAdapter, onSelect: { selectedAdapter = adapter })
-                }
-            }
+    var body: some View {
+        SelectableListSection(
+            title: "Adapter",
+            items: adapters,
+            isLoading: isLoading
+        ) { adapter in
+            AdapterRowView(
+                adapter: adapter,
+                isSelected: adapter == selectedAdapter,
+                onSelect: { selectedAdapter = adapter }
+            )
         }
     }
 }

@@ -1,5 +1,5 @@
 //
-//  AdapterRowView.swift
+//  WifiRowView.swift
 //  Adapterd
 //
 //  Created by Vinzenz Boening on 21.05.26.
@@ -11,59 +11,26 @@ import CoreWLAN
 struct WifiRowView: View {
     let network: CWNetwork
     let isSelected: Bool
-    let onSelect:() -> Void
-    
-    @State private var isHovered: Bool = false
-    
+    let onSelect: () -> Void
+
     var body: some View {
-        Button(action: onSelect) {
-            HStack {
-                Label{
-                    if let ssid = network.ssid {
-                        Text(ssid).font(.default)
-                    }
-                } icon:{
-                    Image(systemName: "wifi", variableValue: signalStrengthValue)
-                        .font(.title3)
-                        .frame(width: 28, height: 28)
-                        .background {
-                            Circle()
-                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.12))
-                        }
-                }
-                
-                Spacer()
-                
+        if let ssid = network.ssid {
+            SelectableRowView(
+                title: ssid,
+                isSelected: isSelected,
+                onSelect: onSelect
+            ) {
+                Image(systemName: "wifi", variableValue: signalStrengthValue)
+            } trailing: {
                 Text(bandText)
                     .font(.footnote)
-               
-                //only display lock when secured
-                if isSecured {
-                    Image(systemName: "lock.fill")
-                        .frame(width: 12)
-                } else {
-                    Image(systemName: "lock.open.fill")
-                        .frame(width: 12)
-                }
-                
+
+                Image(systemName: isSecured ? "lock.fill" : "lock.open.fill")
+                    .frame(width: 12)
             }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
-            .foregroundStyle(.white)
-        }
-        .buttonStyle(.borderless)
-        
-        .background {
-            if isHovered {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08))
-            }
-        }
-        .onHover { hovering in
-            isHovered = hovering
         }
     }
-    
+
     private var bandText: String {
         switch network.wlanChannel?.channelBand {
         case .band2GHz:
@@ -78,13 +45,12 @@ struct WifiRowView: View {
             return "Unknown"
         }
     }
-    
+
     private var isSecured: Bool {
         !network.supportsSecurity(.none)
     }
-    
+
     private var signalStrengthValue: Double {
-        
         switch network.rssiValue {
         case let rssi where rssi >= -60:
             return 1.0
@@ -97,10 +63,9 @@ struct WifiRowView: View {
 }
 
 #Preview {
-    let adapter = "Adapter 1"
-    let isSelected = false
-    let onSelect: () -> Void = { }
     AdapterRowView(
-        adapter: adapter, isSelected: isSelected, onSelect: onSelect
+        adapter: "Adapter 1",
+        isSelected: false,
+        onSelect: { }
     )
 }

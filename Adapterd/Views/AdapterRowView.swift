@@ -10,49 +10,23 @@ import SwiftUI
 struct AdapterRowView: View {
     let adapter: String
     let isSelected: Bool
-    let onSelect:() -> Void
-    
-    @State private var isHovered: Bool = false
-    
+    let onSelect: () -> Void
+
     var body: some View {
-        Button(action: onSelect) {
-            HStack {
-                Label{
-                    Text(adapter).font(.default)
-                } icon:{
-                    Image(systemName: "network")
-                        .font(.title3)
-                        .frame(width: 28, height: 28)
-                        .background {
-                            Circle()
-                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.12))
-                        }
-                }
-                Spacer()
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 4)
-            .foregroundStyle(.white)
-        }
-        .buttonStyle(.borderless)
-        
-        .background {
-            if isHovered {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08))
-            }
-        }
-        .onHover { hovering in
-            isHovered = hovering
+        SelectableRowView(
+            title: adapter,
+            isSelected: isSelected,
+            onSelect: onSelect
+        ) {
+            Image(systemName: "network")
         }
     }
 }
 
 #Preview {
-    let adapter = "Adapter 1"
-    let isSelected = false
-    let onSelect: () -> Void = { }
     AdapterRowView(
-        adapter: adapter, isSelected: isSelected, onSelect: onSelect
+        adapter: "Adapter 1",
+        isSelected: false,
+        onSelect: { }
     )
 }
