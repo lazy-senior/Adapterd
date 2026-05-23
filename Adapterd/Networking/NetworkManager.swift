@@ -69,4 +69,13 @@ class NetworkManager{
             return []
         }
     }
+    
+    static func knownWiFiNetworks() -> [CWNetworkProfile] {
+        guard let interface = CWWiFiClient.shared().interface(),
+              let configuration = interface.configuration() else {
+            return []
+        }
+
+        return configuration.networkProfiles.array as! [CWNetworkProfile]
+    }
 }

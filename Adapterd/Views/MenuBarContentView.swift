@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import CoreWLAN
 
 
 struct MenuBarContentView: View {
@@ -22,33 +23,54 @@ struct MenuBarContentView: View {
             AdapterPickerView(selection: $selection)
 
             Divider()
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
             
-            WifiToggleView(enabled: $wifiEnabled)
-                .padding(.horizontal, 8)
+            if selection == "wifi" {
+                
+                    WifiToggleView(enabled: $wifiEnabled)
+                        .padding(.horizontal, 4)
+                    
+                    Divider()
+                        .padding(.vertical, 4)
+                    
+
+                    WifiListView(
+                        title: "Bekannte Netzwerke",
+                        networks: monitor.seenWifiNetworks.filter { network in
+                            NetworkManager.knownWiFiNetworks().contains { profile in
+                                profile.ssid == network.ssid
+                            }
+                        },
+                        isLoading: monitor.isLoading,
+                        selectedSSID: $selectedWifi
+                    )
+                
+                    Divider()
+                        .padding(.vertical, 4)
+                    
+                    WifiListView(
+                        title: "Netzwerke",
+                        networks: monitor.seenWifiNetworks,
+                        isLoading: monitor.isLoading,
+                        selectedSSID: $selectedWifi
+                    )
+                
+            }
+            if selection == "ethernet" {
+                AdapterListView(
+                    adapters: monitor.networkAdapters,
+                    isLoading: monitor.isLoading,
+                    selectedAdapter: $selectedAdapter
+                ).transition(.opacity)
+            }
+           
             
-            Divider()
-                .padding(.vertical, 8)
-            
-            AdapterListView(
-                adapters: monitor.networkAdapters,
-                isLoading: monitor.isLoading,
-                selectedAdapter: $selectedAdapter
-            )
-            
-            Divider()
-                .padding(.vertical,8)
-            
-            WifiListView(
-                networks: monitor.seenWifiNetworks,
-                isLoading: monitor.isLoading,
-                selectedSSID: $selectedWifi
-            )
             
         }
         .listStyle(.inset)
         .padding(8)
         .frame(width: 320)
+        .animation(.easeInOut(duration: 0.2), value: selection)
         .onAppear {
             NetworkManager.requestLocationAuthorizationIfNeeded()
             Task {

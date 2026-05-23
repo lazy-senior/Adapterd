@@ -39,19 +39,20 @@ struct WifiRowView: View {
                
                 //only display lock when secured
                 if isSecured {
-                    Image(systemName: "lock")
+                    Image(systemName: "lock.fill")
                         .frame(width: 12)
                 } else {
-                    Image(systemName: "lock.open")
+                    Image(systemName: "lock.open.fill")
                         .frame(width: 12)
                 }
                 
             }
             .padding(.vertical, 4)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 4)
             .foregroundStyle(.white)
         }
         .buttonStyle(.borderless)
+        
         .background {
             if isHovered {
                 RoundedRectangle(cornerRadius: 12)

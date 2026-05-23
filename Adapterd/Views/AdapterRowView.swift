@@ -31,7 +31,7 @@ struct AdapterRowView: View {
                 Spacer()
             }
             .padding(.vertical, 4)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 4)
             .foregroundStyle(.white)
         }
         .buttonStyle(.borderless)

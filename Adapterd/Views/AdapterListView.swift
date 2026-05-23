@@ -13,12 +13,14 @@ struct AdapterListView: View {
     @Binding var selectedAdapter: String
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("Adapter")
                 .font(.caption)
+                .fontWeight(.bold)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
                 .padding(.horizontal, 4)
+                .padding(.vertical, 4)
 
             if isLoading && adapters.isEmpty {
                 HStack {
