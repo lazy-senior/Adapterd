@@ -26,14 +26,14 @@ struct MenuBarContentView: View {
                 .padding(.vertical, 4)
             
             if selection == "wifi" {
-                
+                Group{
                     WifiToggleView(enabled: $wifiEnabled)
                         .padding(.horizontal, 4)
                     
                     Divider()
                         .padding(.vertical, 4)
                     
-
+                    
                     WifiListView(
                         title: "Bekannte Netzwerke",
                         networks: monitor.seenWifiNetworks.filter { network in
@@ -44,7 +44,7 @@ struct MenuBarContentView: View {
                         isLoading: monitor.isLoading,
                         selectedSSID: $selectedWifi
                     )
-                
+                    
                     Divider()
                         .padding(.vertical, 4)
                     
@@ -54,7 +54,7 @@ struct MenuBarContentView: View {
                         isLoading: monitor.isLoading,
                         selectedSSID: $selectedWifi
                     )
-                
+                }.transition(.opacity)
             }
             if selection == "ethernet" {
                 AdapterListView(

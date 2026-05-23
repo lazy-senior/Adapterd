@@ -63,10 +63,56 @@ class NetworkManager{
         
         do {
             let networks = try interface.scanForNetworks(withName: nil)
-            return networks
+            return preferredNetworksBySSID(from: networks)
         } catch {
             print("Wi-Fi scan failed:", error)
             return []
+        }
+    }
+
+    private static func preferredNetworksBySSID(from networks: Set<CWNetwork>) -> Set<CWNetwork> {
+        var preferredNetworks: [String: CWNetwork] = [:]
+
+        for network in networks {
+            guard let ssid = network.ssid, !ssid.isEmpty else {
+                continue
+            }
+
+            if let currentNetwork = preferredNetworks[ssid] {
+                if isPreferred(network, over: currentNetwork) {
+                    preferredNetworks[ssid] = network
+                }
+            } else {
+                preferredNetworks[ssid] = network
+            }
+        }
+
+        return Set(preferredNetworks.values)
+    }
+
+    private static func isPreferred(_ network: CWNetwork, over currentNetwork: CWNetwork) -> Bool {
+        let networkBandRank = bandRank(for: network)
+        let currentBandRank = bandRank(for: currentNetwork)
+
+        if networkBandRank != currentBandRank {
+            return networkBandRank > currentBandRank
+        }
+
+        return network.rssiValue > currentNetwork.rssiValue
+    }
+
+    private static func bandRank(for network: CWNetwork) -> Int {
+        switch network.wlanChannel?.channelBand {
+        case .band6GHz:
+            return 3
+        case .band5GHz:
+            return 2
+        case .band2GHz:
+            return 1
+        case .bandUnknown, nil:
+            return 0
+        @unknown default:
+            return 0
         }
     }
     
