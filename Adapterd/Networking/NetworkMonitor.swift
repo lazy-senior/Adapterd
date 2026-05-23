@@ -14,15 +14,16 @@ class NetworkMonitor: ObservableObject{
     
     @Published var networkAdapters: [String] = []
     @Published var seenWifiNetworks: [String] = []
+    @Published var isLoading = false
     
     private var timer: Timer?
     
-    func start() {
-        refresh()
+    func start() async {
+        await refresh()
         
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             Task { @MainActor in
-                self.refresh()
+                await self.refresh()
             }
         }
     }
@@ -32,16 +33,24 @@ class NetworkMonitor: ObservableObject{
         timer = nil
     }
     
-    func refresh() {
-        let newAdapters = NetworkManager.getAdapters()
-        let wifiNetworks = NetworkManager.visibleWiFiNetworks()
-        
-        if networkAdapters != newAdapters {
-            networkAdapters = newAdapters
+    func refresh() async {
+        let shouldShowLoading = networkAdapters.isEmpty && seenWifiNetworks.isEmpty
+        if shouldShowLoading {
+            isLoading = true
         }
         
-        if seenWifiNetworks != wifiNetworks {
-            seenWifiNetworks = wifiNetworks
+        let adapters = await Task.detached {
+            await NetworkManager.getAdapters()
+        }.value
+        
+        let networks = await Task.detached{
+            await NetworkManager.visibleWiFiNetworks()
+        }.value
+        
+        await MainActor.run {
+            self.networkAdapters = adapters
+            self.seenWifiNetworks = networks
+            self.isLoading = false
         }
         
     }

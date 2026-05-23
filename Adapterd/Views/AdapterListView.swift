@@ -9,18 +9,29 @@ import SwiftUI
 
 struct AdapterListView: View {
     var adapters: [String]
+    var isLoading: Bool
     @Binding var selectedAdapter: String
     
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Netzwerke")
+            Text("Adapter")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
                 .padding(.horizontal, 4)
 
-            ForEach(adapters, id: \.self) { adapter in
-                AdapterRowView(adapter: adapter, isSelected: adapter == selectedAdapter, onSelect: { selectedAdapter = adapter })
+            if isLoading && adapters.isEmpty {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                        .controlSize(.small)
+                    Spacer()
+                }
+                .padding(.vertical, 8)
+            } else {
+                ForEach(adapters, id: \.self) { adapter in
+                    AdapterRowView(adapter: adapter, isSelected: adapter == selectedAdapter, onSelect: { selectedAdapter = adapter })
+                }
             }
         }
     }
@@ -31,6 +42,7 @@ struct AdapterListView: View {
     @State var selectedAdapter: String = "wlan0"
     AdapterListView(
         adapters: adapters,
+        isLoading: false,
         selectedAdapter: $selectedAdapter
     )
 }

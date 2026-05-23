@@ -12,6 +12,7 @@ struct MenuBarContentView: View {
     @StateObject private var monitor = NetworkMonitor()
     
     @State private var selectedAdapter: String = ""
+    @State private var selectedWifi: String = ""
     @State private var selection: String = "wifi"
     
     @State private var wifiEnabled: Bool = true
@@ -31,15 +32,24 @@ struct MenuBarContentView: View {
             
             AdapterListView(
                 adapters: monitor.networkAdapters,
+                isLoading: monitor.isLoading,
                 selectedAdapter: $selectedAdapter
             )
+            
+            Divider()
+                .padding(.vertical,8)
+            
+            WifiListView(ssids: monitor.seenWifiNetworks, isLoading: monitor.isLoading, selectedSSID: $selectedWifi)
             
         }
         .listStyle(.inset)
         .padding(8)
         .frame(width: 320)
         .onAppear {
-            monitor.start()
+            NetworkManager.requestLocationAuthorizationIfNeeded()
+            Task {
+                await monitor.start()
+            }
 
             if selectedAdapter.isEmpty {
                 selectedAdapter = monitor.networkAdapters.first ?? ""
