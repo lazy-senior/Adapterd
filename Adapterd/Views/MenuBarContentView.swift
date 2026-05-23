@@ -39,7 +39,11 @@ struct MenuBarContentView: View {
             Divider()
                 .padding(.vertical,8)
             
-            WifiListView(ssids: monitor.seenWifiNetworks, isLoading: monitor.isLoading, selectedSSID: $selectedWifi)
+            WifiListView(
+                networks: monitor.seenWifiNetworks,
+                isLoading: monitor.isLoading,
+                selectedSSID: $selectedWifi
+            )
             
         }
         .listStyle(.inset)

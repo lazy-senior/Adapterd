@@ -55,7 +55,7 @@ class NetworkManager{
     }
     
     
-    static func visibleWiFiNetworks() -> [String] {
+    static func visibleWiFiNetworks() -> Set<CWNetwork> {
         guard let interface = CWWiFiClient.shared().interface() else {
             print("No default Wi-Fi interface available")
             return []
@@ -63,14 +63,7 @@ class NetworkManager{
         
         do {
             let networks = try interface.scanForNetworks(withName: nil)
-            let networkNames = networks
-                .compactMap(\.ssid)
-                .sorted()
-            
-            print("Wi-Fi scan found \(networks.count) networks, \(networkNames.count) named")
-            networkNames.forEach { print("- \($0)") }
-            
-            return networkNames
+            return networks
         } catch {
             print("Wi-Fi scan failed:", error)
             return []

@@ -20,7 +20,7 @@ struct AdapterRowView: View {
                 Label{
                     Text(adapter).font(.default)
                 } icon:{
-                    Image(systemName: "wifi")
+                    Image(systemName: "network")
                         .font(.title3)
                         .frame(width: 28, height: 28)
                         .background {
@@ -28,11 +28,7 @@ struct AdapterRowView: View {
                                 .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.12))
                         }
                 }
-                
                 Spacer()
-                
-                Image(systemName: "lock")
-                
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 8)

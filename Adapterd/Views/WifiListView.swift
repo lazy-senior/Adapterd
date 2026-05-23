@@ -6,9 +6,10 @@
 //
 
 import SwiftUI
+import CoreWLAN
 
 struct WifiListView: View {
-    var ssids: [String]
+    var networks: Set<CWNetwork>
     var isLoading: Bool
     @Binding var selectedSSID: String
     
@@ -20,7 +21,7 @@ struct WifiListView: View {
                 .textCase(.uppercase)
                 .padding(.horizontal, 4)
             
-            if isLoading && ssids.isEmpty {
+            if isLoading && networks.isEmpty {
                 HStack {
                     Spacer()
                     ProgressView()
@@ -30,8 +31,14 @@ struct WifiListView: View {
                 .padding(.vertical, 8)
             } else {
                 ScrollView{
-                    ForEach(ssids.filter { ssid in ssid != "Prometheus" }, id: \.self) { ssid in
-                        AdapterRowView(adapter: ssid, isSelected: ssid == selectedSSID, onSelect: { selectedSSID = ssid })
+                    ForEach(Array(networks), id: \.self) { network in
+                        if let ssid = network.ssid {
+                            WifiRowView(
+                                network: network,
+                                isSelected: ssid == selectedSSID,
+                                onSelect: { selectedSSID = ssid }
+                            )
+                        }
                     }
                 }.frame(height: 340)
             }
@@ -40,11 +47,5 @@ struct WifiListView: View {
 }
 
 #Preview {
-    let ssids: [String] = ["ssid1", "ssid2"]
-    @State var selectedSSID: String = "ssid1"
-    WifiListView(
-        ssids: ssids,
-        isLoading: false,
-        selectedSSID: $selectedSSID
-    )
+
 }

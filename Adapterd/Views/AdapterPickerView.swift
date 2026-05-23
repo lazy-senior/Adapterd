@@ -17,6 +17,9 @@ struct AdapterPickerView: View {
             Text("Ethernet")
                 .frame(width: 140)
                 .tag("ethernet")
+            Text("Bluetooth")
+                .frame(width: 140)
+                .tag("bluetooth")
         }
         .labelsHidden()
         .pickerStyle(SegmentedPickerStyle())

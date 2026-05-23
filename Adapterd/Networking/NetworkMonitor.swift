@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CoreWLAN
 
 internal import Combine
 
@@ -13,7 +14,7 @@ internal import Combine
 class NetworkMonitor: ObservableObject{
     
     @Published var networkAdapters: [String] = []
-    @Published var seenWifiNetworks: [String] = []
+    @Published var seenWifiNetworks: Set<CWNetwork> = []
     @Published var isLoading = false
     
     private var timer: Timer?
@@ -21,7 +22,7 @@ class NetworkMonitor: ObservableObject{
     func start() async {
         await refresh()
         
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
             Task { @MainActor in
                 await self.refresh()
             }
