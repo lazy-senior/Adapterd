@@ -8,10 +8,28 @@
 import SwiftUI
 import CoreWLAN
 
+enum WifiRowIconStyle {
+    case signal
+    case password
+}
+
 struct WifiRowView: View {
     let network: CWNetwork
     let isSelected: Bool
+    let iconStyle: WifiRowIconStyle
     let onSelect: () -> Void
+
+    init(
+        network: CWNetwork,
+        isSelected: Bool,
+        iconStyle: WifiRowIconStyle = .signal,
+        onSelect: @escaping () -> Void
+    ) {
+        self.network = network
+        self.isSelected = isSelected
+        self.iconStyle = iconStyle
+        self.onSelect = onSelect
+    }
 
     var body: some View {
         if let ssid = network.ssid {
@@ -20,7 +38,12 @@ struct WifiRowView: View {
                 isSelected: isSelected,
                 onSelect: onSelect
             ) {
-                Image(systemName: "wifi", variableValue: signalStrengthValue)
+                switch iconStyle {
+                case .signal:
+                    Image(systemName: "wifi", variableValue: signalStrengthValue)
+                case .password:
+                    Image(systemName: "key.fill")
+                }
             } trailing: {
                 Text(bandText)
                     .font(.footnote)

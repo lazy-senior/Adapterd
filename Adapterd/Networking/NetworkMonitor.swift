@@ -15,6 +15,7 @@ class NetworkMonitor: ObservableObject{
     
     @Published var networkAdapters: [String] = []
     @Published var seenWifiNetworks: Set<CWNetwork> = []
+    @Published var connectedWifi: String = ""
     @Published var isLoading = false
     
     private var timer: Timer?
@@ -48,9 +49,11 @@ class NetworkMonitor: ObservableObject{
             await NetworkManager.visibleWiFiNetworks()
         }.value
         
+        
         await MainActor.run {
             self.networkAdapters = adapters
             self.seenWifiNetworks = networks
+            self.connectedWifi = NetworkManager.currentWiFiInfo()?.ssid ?? ""
             self.isLoading = false
         }
         

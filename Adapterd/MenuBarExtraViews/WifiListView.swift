@@ -12,20 +12,23 @@ struct WifiListView: View {
     var title: String
     var networks: Set<CWNetwork>
     var isLoading: Bool
-    @Binding var selectedSSID: String
+    var selectedNetwork: String
+    var onSelectNetwork: (CWNetwork) -> Void
 
     var body: some View {
         SelectableListSection(
             title: title,
             items: Array(networks),
             isLoading: isLoading,
-            scrollHeight: 72
+            scrollHeight: 108
         ) { network in
             if let ssid = network.ssid {
                 WifiRowView(
                     network: network,
-                    isSelected: ssid == selectedSSID,
-                    onSelect: { selectedSSID = ssid }
+                    isSelected: ssid == selectedNetwork,
+                    onSelect: {
+                        onSelectNetwork(network)
+                    }
                 )
             }
         }

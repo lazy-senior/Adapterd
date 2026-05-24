@@ -12,9 +12,9 @@ import SwiftData
 struct AdapterdApp: App {
     var body: some Scene {
 //        WindowGroup {
-//            ContentView()
+//            WifiConnectView()
 //        }
-//        .modelContainer(sharedModelContainer)
+
         MenuBarExtra("Adapterd", systemImage: "point.bottomleft.forward.to.arrow.triangle.uturn.scurvepath.fill") {
             MenuBarContentView()
         }

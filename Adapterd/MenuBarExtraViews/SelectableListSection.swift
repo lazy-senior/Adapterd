@@ -40,7 +40,7 @@ struct SelectableListSection<Item: Hashable, RowContent: View>: View {
 
             if isLoading && items.isEmpty {
                 loadingIndicator
-            } else if let scrollHeight {
+            } else if let scrollHeight, items.count > 1 {
                 ScrollView {
                     VStack(spacing: 0) {
                         rows

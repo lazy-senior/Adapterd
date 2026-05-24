@@ -124,4 +124,29 @@ class NetworkManager{
 
         return configuration.networkProfiles.array as! [CWNetworkProfile]
     }
+    
+    static func currentWiFiInfo() -> (ssid: String, bssid: String?, rssi: Int, channel: CWChannel?)? {
+        guard let interface = CWWiFiClient.shared().interface(),
+              let ssid = interface.ssid() else {
+            return nil
+        }
+
+        return (
+            ssid: ssid,
+            bssid: interface.bssid(),
+            rssi: interface.rssiValue(),
+            channel: interface.wlanChannel()
+        )
+    }
+    static func connect(to network: CWNetwork, password: String? = nil) async throws {
+        guard let interface = CWWiFiClient.shared().interface() else {
+            throw NSError(
+                domain: "NetworkManager",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "No Wi-Fi interface available"]
+            )
+        }
+
+        try interface.associate(to: network, password: password)
+    }
 }
