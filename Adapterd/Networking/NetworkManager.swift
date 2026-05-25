@@ -8,6 +8,7 @@
 import Foundation
 import CoreLocation
 import CoreWLAN
+import SystemConfiguration
 
 class NetworkManager{
     private static let locationManager = CLLocationManager()
@@ -21,6 +22,14 @@ class NetworkManager{
             print("Location access is required to read Wi-Fi network names")
         default:
             break
+        }
+    }
+    
+    static func getNetworkInterfaces() -> [NetworkInterfaceInfo] {
+        let interfaces = SCNetworkInterfaceCopyAll() as! [SCNetworkInterface]
+
+        return interfaces.compactMap { interface in
+            NetworkInterfaceInfo(interface: interface)
         }
     }
     

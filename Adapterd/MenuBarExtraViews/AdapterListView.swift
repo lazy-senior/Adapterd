@@ -8,13 +8,14 @@
 import SwiftUI
 
 struct AdapterListView: View {
-    var adapters: [String]
+    var title: String
+    var adapters: [NetworkInterfaceInfo]
     var isLoading: Bool
-    @Binding var selectedAdapter: String
+    @Binding var selectedAdapter: NetworkInterfaceInfo
 
     var body: some View {
         SelectableListSection(
-            title: "Adapter",
+            title: title,
             items: adapters,
             isLoading: isLoading
         ) { adapter in
@@ -28,11 +29,5 @@ struct AdapterListView: View {
 }
 
 #Preview {
-    let adapters: [String] = ["wlan0", "wlan1"]
-    @State var selectedAdapter: String = "wlan0"
-    AdapterListView(
-        adapters: adapters,
-        isLoading: false,
-        selectedAdapter: $selectedAdapter
-    )
+    
 }

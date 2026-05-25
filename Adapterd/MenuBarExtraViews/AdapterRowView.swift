@@ -8,25 +8,23 @@
 import SwiftUI
 
 struct AdapterRowView: View {
-    let adapter: String
+    let adapter: NetworkInterfaceInfo
     let isSelected: Bool
     let onSelect: () -> Void
 
     var body: some View {
         SelectableRowView(
-            title: adapter,
+            title: adapter.displayName,
             isSelected: isSelected,
             onSelect: onSelect
         ) {
             Image(systemName: "network")
+        } trailing: {
+            Text(adapter.hardwareAddress)
+                .font(.footnote)
         }
     }
 }
 
 #Preview {
-    AdapterRowView(
-        adapter: "Adapter 1",
-        isSelected: false,
-        onSelect: { }
-    )
 }

@@ -86,9 +86,5 @@ struct WifiRowView: View {
 }
 
 #Preview {
-    AdapterRowView(
-        adapter: "Adapter 1",
-        isSelected: false,
-        onSelect: { }
-    )
+
 }

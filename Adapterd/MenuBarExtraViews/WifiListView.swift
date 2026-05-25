@@ -14,13 +14,14 @@ struct WifiListView: View {
     var isLoading: Bool
     var selectedNetwork: String
     var onSelectNetwork: (CWNetwork) -> Void
+    var scrollHeight: CGFloat
 
     var body: some View {
         SelectableListSection(
             title: title,
             items: Array(networks),
             isLoading: isLoading,
-            scrollHeight: 108
+            scrollHeight: scrollHeight
         ) { network in
             if let ssid = network.ssid {
                 WifiRowView(

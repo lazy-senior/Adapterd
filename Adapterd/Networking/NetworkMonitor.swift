@@ -13,7 +13,7 @@ internal import Combine
 @MainActor
 class NetworkMonitor: ObservableObject{
     
-    @Published var networkAdapters: [String] = []
+    @Published var networkAdapters: [NetworkInterfaceInfo] = []
     @Published var seenWifiNetworks: Set<CWNetwork> = []
     @Published var connectedWifi: String = ""
     @Published var isLoading = false
@@ -42,7 +42,7 @@ class NetworkMonitor: ObservableObject{
         }
         
         let adapters = await Task.detached {
-            await NetworkManager.getAdapters()
+            await NetworkManager.getNetworkInterfaces()
         }.value
         
         let networks = await Task.detached{

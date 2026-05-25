@@ -12,7 +12,7 @@ import CoreWLAN
 struct MenuBarContentView: View {
     @StateObject private var monitor = NetworkMonitor()
     
-    @State private var selectedAdapter: String = ""
+    @State private var selectedAdapter: NetworkInterfaceInfo = NetworkInterfaceInfo()
     @State private var selection: String = "wifi"
     
     @State private var wifiEnabled: Bool = true
@@ -46,7 +46,8 @@ struct MenuBarContentView: View {
                             networks: knownSeenWifiNetworks,
                             isLoading: monitor.isLoading,
                             selectedNetwork: monitor.connectedWifi,
-                            onSelectNetwork: beginPasswordEntry
+                            onSelectNetwork: beginPasswordEntry,
+                            scrollHeight: 72
                         )
                         
                         Divider()
@@ -57,17 +58,48 @@ struct MenuBarContentView: View {
                             networks: monitor.seenWifiNetworks,
                             isLoading: monitor.isLoading,
                             selectedNetwork: monitor.connectedWifi,
-                            onSelectNetwork: beginPasswordEntry
+                            onSelectNetwork: beginPasswordEntry,
+                            scrollHeight: 108
                         )
                     }
+                    
+                    Divider()
+                        .padding(.vertical,4)
+                    
+                    Link("WLAN-Einstellungen ...",
+                        destination: URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!
+                    ).padding(.horizontal,4)
+                        .buttonStyle(.borderless)
+                        .foregroundColor(.white)
                 }.transition(.opacity)
             }
             if selection == "ethernet" {
-                AdapterListView(
-                    adapters: monitor.networkAdapters,
-                    isLoading: monitor.isLoading,
-                    selectedAdapter: $selectedAdapter
-                ).transition(.opacity)
+                Group{
+                    AdapterListView(
+                        title: "Ethernet",
+                        adapters: monitor.networkAdapters.filter{adapter in adapter.displayName.contains("Ethernet")},
+                        isLoading: monitor.isLoading,
+                        selectedAdapter: $selectedAdapter
+                    )
+                    Divider()
+                        .padding(.vertical, 4)
+                    AdapterListView(
+                        title: "Thunderbolt",
+                        adapters: monitor.networkAdapters.filter{adapter in adapter.displayName.contains("Thunderbolt")},
+                        isLoading: monitor.isLoading,
+                        selectedAdapter: $selectedAdapter
+                    )
+                    Divider()
+                        .padding(.vertical, 4)
+                    AdapterListView(
+                        title: "Andere Adapter",
+                        adapters: monitor.networkAdapters.filter{adapter in !adapter.displayName.contains("Thunderbolt") &&
+                            !adapter.displayName.contains("Ethernet")},
+                        isLoading: monitor.isLoading,
+                        selectedAdapter: $selectedAdapter
+                    )
+                }
+                .transition(.opacity)
             }
            
             
@@ -84,9 +116,9 @@ struct MenuBarContentView: View {
                 await monitor.start()
             }
 
-            if selectedAdapter.isEmpty {
-                selectedAdapter = monitor.networkAdapters.first ?? ""
-            }
+//            if selectedAdapter.isEmpty {
+//                selectedAdapter = monitor.networkAdapters.first ?? ""
+//            }
 
         }
         .onDisappear {
@@ -153,6 +185,14 @@ struct MenuBarContentView: View {
         }
     }
 
+    private func tryConnect(to network: CWNetwork) {
+        guard !network.supportsSecurity(.none) else {
+            beginPasswordEntry(for: network)
+            return
+        }
+        connect(to: network)
+    }
+    
     private func beginPasswordEntry(for network: CWNetwork) {
         pendingWifiNetwork = network
         wifiPassword = ""
@@ -187,5 +227,4 @@ struct MenuBarContentView: View {
 }
 
 #Preview {
-    MenuBarContentView()
 }
