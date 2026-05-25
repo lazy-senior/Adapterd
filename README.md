@@ -1,6 +1,7 @@
 # Adapterd
 
 Adapterd is a small macOS menu bar app for keeping an eye on local network adapters and nearby Wi-Fi networks.
+<img width="328" height="351" alt="image" src="https://github.com/user-attachments/assets/de4b4fc2-4756-43bf-b520-191f87c3804e" />
 
 The idea is simple: instead of opening System Settings every time I want to check what is around me, Adapterd puts the useful bits in the menu bar. It shows Wi-Fi networks, separates known networks from the rest, lists wired adapters, and gives quick access back to macOS Wi-Fi settings when the built-in tools are still the right place to go.
 
