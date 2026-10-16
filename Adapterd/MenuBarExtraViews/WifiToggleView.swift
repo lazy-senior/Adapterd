@@ -12,11 +12,11 @@ struct WifiToggleView: View {
     
     var body: some View {
         HStack {
-            Text("WLAN").fontWeight(.bold)
+            Text(Loc.Toggle.label).fontWeight(.bold)
 
             Spacer()
 
-            Toggle("WLAN", isOn: $enabled)
+            Toggle(Loc.Toggle.label, isOn: $enabled)
                 .labelsHidden()
                 .toggleStyle(.switch)
         }

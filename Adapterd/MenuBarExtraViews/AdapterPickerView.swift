@@ -10,11 +10,11 @@ import SwiftUI
 struct AdapterPickerView: View {
     @Binding var selection: String
     var body: some View {
-        Picker("Adapter", selection: $selection) {
-            Text("Wi-Fi")
+        Picker(Loc.Picker.title, selection: $selection) {
+            Text(Loc.Picker.wifi)
                 .frame(width: 140)
                 .tag("wifi")
-            Text("Ethernet")
+            Text(Loc.Picker.ethernet)
                 .frame(width: 140)
                 .tag("ethernet")
         }

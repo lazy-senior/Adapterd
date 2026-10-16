@@ -63,9 +63,9 @@ struct WifiRowView: View {
         case .band6GHz:
             return "6 GHz"
         case .bandUnknown, nil:
-            return "Unknown"
+            return Loc.Row.unknownBand
         @unknown default:
-            return "Unknown"
+            return Loc.Row.unknownBand
         }
     }
 

@@ -2,22 +2,17 @@
 //  AdapterdApp.swift
 //  Adapterd
 //
-//  Created by Vinzenz Boening on 18.05.26.
-//
 
 import SwiftUI
-import SwiftData
 
 @main
 struct AdapterdApp: App {
     var body: some Scene {
-//        WindowGroup {
-//            WifiConnectView()
-//        }
-
-        MenuBarExtra("Adapterd", systemImage: "point.bottomleft.forward.to.arrow.triangle.uturn.scurvepath.fill") {
-            MenuBarContentView()
+        WindowGroup {
+            EmptyView()
+                .onAppear { StatusBarController.shared.run() }
         }
-        .menuBarExtraStyle(.window)
+        .windowStyle(.hiddenTitleBar)
+        .defaultPosition(.trailing)
     }
 }

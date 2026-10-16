@@ -16,12 +16,31 @@ struct AdapterRowView: View {
         SelectableRowView(
             title: adapter.displayName,
             isSelected: isSelected,
-            onSelect: onSelect
+            onSelect: { selectedAdapter = adapter }
         ) {
             Image(systemName: "network")
         } trailing: {
-            Text(adapter.hardwareAddress)
-                .font(.footnote)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Image(systemName: adapter.isUp ? "arrow.down.up" : "xmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(adapter.ipAddress.isEmpty ? "—" : adapter.ipAddress)
+                        .font(.footnote)
+                        .monospacedDigit()
+                }
+                if !adapter.ipv6Address.isEmpty {
+                    Text(adapter.ipv6Address)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                if !adapter.hardwareAddress.isEmpty {
+                    Text(adapter.hardwareAddress)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

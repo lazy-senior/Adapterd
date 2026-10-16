@@ -9,6 +9,7 @@ import Foundation
 import CoreLocation
 import CoreWLAN
 import SystemConfiguration
+import Network
 
 class NetworkManager{
     private static let locationManager = CLLocationManager()
@@ -158,4 +159,123 @@ class NetworkManager{
 
         try interface.associate(to: network, password: password)
     }
+
+    static func currentWiFiDetail() -> WiFiConnectionDetail? {
+        guard let interface = CWWiFiClient.shared().interface(),
+              let ssid = interface.ssid(), !ssid.isEmpty else {
+            return nil
+        }
+
+        return WiFiConnectionDetail(
+            ssid: ssid,
+            bssid: interface.bssid(),
+            rssi: interface.rssiValue(),
+            bars: signalBars(for: interface.rssiValue()),
+            channel: interface.wlanChannel(),
+            band: bandText(channel: interface.wlanChannel())
+        )
+    }
+
+    static func wifiServiceName() -> String? {
+        getAdapters().first { service in
+            let lower = service.lowercased()
+            return lower.contains("wifi") || lower.contains("wlan")
+        }
+    }
+
+    static func networkInfo(service: String) -> NetworkServiceInfo? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+        process.arguments = ["-getinfo", service]
+
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let output = String(data: data, encoding: .utf8) else { return nil }
+            return parseNetworkInfo(output)
+        } catch {
+            return nil
+        }
+    }
+
+    private static func parseNetworkInfo(_ output: String) -> NetworkServiceInfo {
+        func line(_ prefix: String) -> String? {
+            output.split(separator: "\n")
+                .first { $0.hasPrefix(prefix) }
+                .map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
+        }
+
+        let dns = (line("DNS servers") ?? line("DNS")).flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } } ?? []
+
+        return NetworkServiceInfo(
+            ipAddress: line("IP address") ?? "",
+            subnetMask: line("Subnet mask") ?? "",
+            gateway: line("Gateway") ?? "",
+            dns: dns
+        )
+    }
+
+    static func latencyMillis(to host: String, port: UInt16 = 443) -> Int? {
+        let start = Date()
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        let semaphore = DispatchSemaphore(value: 0)
+        final class Box: @unchecked Sendable { var value: Int? = nil }
+        let box = Box()
+        connection.stateUpdateHandler = { state in
+            if state == .ready, box.value == nil {
+                box.value = Int(Date().timeIntervalSince(start) * 1000)
+                semaphore.signal()
+            }
+        }
+        connection.start(queue: .global())
+        _ = semaphore.wait(timeout: .now() + 3)
+        connection.cancel()
+        return box.value
+    }
+
+    private static func signalBars(for rssi: Int) -> Double {
+        switch rssi {
+        case let rssi where rssi >= -60:
+            return 1.0
+        case let rssi where rssi >= -75:
+            return 0.66
+        default:
+            return 0.33
+        }
+    }
+
+    private static func bandText(channel: CWChannel?) -> String {
+        switch channel?.channelBand {
+        case .band6GHz:
+            return "6 GHz"
+        case .band5GHz:
+            return "5 GHz"
+        case .band2GHz:
+            return "2 GHz"
+        default:
+            return Loc.Row.unknownBand
+        }
+    }
+}
+
+struct WiFiConnectionDetail: Hashable {
+    let ssid: String
+    let bssid: String?
+    let rssi: Int
+    let bars: Double
+    let channel: CWChannel?
+    let band: String
+}
+
+struct NetworkServiceInfo: Hashable {
+    let ipAddress: String
+    let subnetMask: String
+    let gateway: String
+    let dns: [String]
 }
