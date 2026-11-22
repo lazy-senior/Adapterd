@@ -16,7 +16,7 @@ struct AdapterRowView: View {
         SelectableRowView(
             title: adapter.displayName,
             isSelected: isSelected,
-            onSelect: { selectedAdapter = adapter }
+            onSelect: onSelect
         ) {
             Image(systemName: "network")
         } trailing: {

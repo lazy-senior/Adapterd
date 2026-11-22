@@ -6,71 +6,32 @@
 //
 
 import Foundation
-import CoreLocation
 import CoreWLAN
 import SystemConfiguration
 import Network
 
-class NetworkManager{
-    private static let locationManager = CLLocationManager()
-    
-    @MainActor
-    static func requestLocationAuthorizationIfNeeded() {
-        switch locationManager.authorizationStatus {
-        case .notDetermined:
-            locationManager.requestWhenInUseAuthorization()
-        case .denied, .restricted:
-            print("Location access is required to read Wi-Fi network names")
-        default:
-            break
-        }
-    }
-    
-    static func getNetworkInterfaces() -> [NetworkInterfaceInfo] {
-        let interfaces = SCNetworkInterfaceCopyAll() as! [SCNetworkInterface]
+/// Wrappers around blocking CoreWLAN / SystemConfiguration calls.
+///
+/// The project uses `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, so this type is
+/// explicitly `nonisolated`: callers run these functions from a detached task to
+/// keep Wi-Fi scans and other system calls off the main thread.
+nonisolated enum NetworkManager {
 
-        return interfaces.compactMap { interface in
-            NetworkInterfaceInfo(interface: interface)
-        }
-    }
-    
-    static func getAdapters() -> [String] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
-        process.arguments = ["-listallnetworkservices"]
-        
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-            
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            
-            if let output = String(data: data, encoding: .utf8) {
-                return output
-                    .split(separator: "\n")
-                    .dropFirst(1)
-                    .map(String.init)
-                    .filter{ !$0.hasPrefix("*")}
-            }
-            
+    static func getNetworkInterfaces() -> [NetworkInterfaceInfo] {
+        guard let interfaces = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] else {
             return []
-            
-        } catch {
-            print(error.localizedDescription)
-            return [error.localizedDescription]
         }
+        return interfaces.map(NetworkInterfaceInfo.init(interface:))
     }
-    
-    
+
+    // MARK: Wi-Fi
+
     static func visibleWiFiNetworks() -> Set<CWNetwork> {
         guard let interface = CWWiFiClient.shared().interface() else {
             print("No default Wi-Fi interface available")
             return []
         }
-        
+
         do {
             let networks = try interface.scanForNetworks(withName: nil)
             return preferredNetworksBySSID(from: networks)
@@ -79,6 +40,143 @@ class NetworkManager{
             return []
         }
     }
+
+    static func knownWiFiSSIDs() -> Set<String> {
+        guard let interface = CWWiFiClient.shared().interface(),
+              let configuration = interface.configuration(),
+              let profiles = configuration.networkProfiles.array as? [CWNetworkProfile] else {
+            return []
+        }
+
+        return Set(profiles.compactMap(\.ssid))
+    }
+
+    static func currentWiFiDetail() -> WiFiConnectionDetail? {
+        guard let interface = CWWiFiClient.shared().interface(),
+              let ssid = interface.ssid(), !ssid.isEmpty else {
+            return nil
+        }
+
+        let rssi = interface.rssiValue()
+        let channel = interface.wlanChannel()
+
+        return WiFiConnectionDetail(
+            ssid: ssid,
+            bssid: interface.bssid(),
+            rssi: rssi,
+            bars: signalBars(for: rssi),
+            channelNumber: channel?.channelNumber,
+            band: bandText(channel: channel)
+        )
+    }
+
+    /// Joins the network with the given SSID. Scans for it first so the caller does
+    /// not have to hand a (non-Sendable) `CWNetwork` across actors.
+    ///
+    /// `associate` blocks for several seconds, so this always runs off the main actor.
+    @concurrent
+    static func connect(toSSID ssid: String, password: String?) async throws {
+        guard let interface = CWWiFiClient.shared().interface() else {
+            throw NSError(
+                domain: "NetworkManager",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "No Wi-Fi interface available"]
+            )
+        }
+
+        let matches = try interface.scanForNetworks(withName: ssid)
+        guard let network = preferredNetworksBySSID(from: matches).first(where: { $0.ssid == ssid }) else {
+            throw NSError(
+                domain: "NetworkManager",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Network \u{201C}\(ssid)\u{201D} is no longer in range"]
+            )
+        }
+
+        try interface.associate(to: network, password: password)
+    }
+
+    // MARK: IP configuration
+
+    /// IPv4 address, router and DNS for the Wi-Fi interface, read from the
+    /// SystemConfiguration dynamic store (no `networksetup` subprocess needed).
+    static func wifiServiceInfo() -> NetworkServiceInfo? {
+        guard let bsdName = CWWiFiClient.shared().interface()?.interfaceName else {
+            return nil
+        }
+        return serviceInfo(forBSDName: bsdName)
+    }
+
+    static func serviceInfo(forBSDName bsdName: String) -> NetworkServiceInfo? {
+        guard let store = SCDynamicStoreCreate(nil, "Adapterd" as CFString, nil, nil),
+              let keys = SCDynamicStoreCopyKeyList(store, "State:/Network/Service/[^/]+/IPv4" as CFString) as? [String] else {
+            return nil
+        }
+
+        for key in keys {
+            guard let ipv4 = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any],
+                  ipv4["InterfaceName"] as? String == bsdName else {
+                continue
+            }
+
+            let serviceKey = String(key.dropLast("/IPv4".count))
+            let serviceDNS = SCDynamicStoreCopyValue(store, "\(serviceKey)/DNS" as CFString) as? [String: Any]
+            let globalDNS = SCDynamicStoreCopyValue(store, "State:/Network/Global/DNS" as CFString) as? [String: Any]
+            let dns = (serviceDNS?["ServerAddresses"] ?? globalDNS?["ServerAddresses"]) as? [String] ?? []
+
+            return NetworkServiceInfo(
+                ipAddress: (ipv4["Addresses"] as? [String])?.first ?? "",
+                subnetMask: (ipv4["SubnetMasks"] as? [String])?.first ?? "",
+                gateway: ipv4["Router"] as? String ?? "",
+                dns: dns
+            )
+        }
+
+        return nil
+    }
+
+    // MARK: Latency
+
+    /// Time until a TCP connection to `host:port` is established, or `nil` on
+    /// failure/timeout. Never blocks a thread while waiting.
+    @concurrent
+    static func latencyMillis(
+        to host: String,
+        port: UInt16 = 443,
+        timeout: Duration = .seconds(2)
+    ) async -> Int? {
+        guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return nil }
+
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: endpointPort, using: .tcp)
+        let queue = DispatchQueue(label: "Adapterd.latency")
+        let start = ContinuousClock.now
+
+        let result: Int? = await withCheckedContinuation { continuation in
+            let resumer = ResumeOnce(continuation)
+
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    let elapsed = ContinuousClock.now - start
+                    resumer.resume(Int(elapsed / .milliseconds(1)))
+                case .failed, .cancelled:
+                    resumer.resume(nil)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+
+            queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout / .milliseconds(1)))) {
+                resumer.resume(nil)
+            }
+        }
+
+        connection.cancel()
+        return result
+    }
+
+    // MARK: Helpers
 
     private static func preferredNetworksBySSID(from networks: Set<CWNetwork>) -> Set<CWNetwork> {
         var preferredNetworks: [String: CWNetwork] = [:]
@@ -125,119 +223,6 @@ class NetworkManager{
             return 0
         }
     }
-    
-    static func knownWiFiNetworks() -> [CWNetworkProfile] {
-        guard let interface = CWWiFiClient.shared().interface(),
-              let configuration = interface.configuration() else {
-            return []
-        }
-
-        return configuration.networkProfiles.array as! [CWNetworkProfile]
-    }
-    
-    static func currentWiFiInfo() -> (ssid: String, bssid: String?, rssi: Int, channel: CWChannel?)? {
-        guard let interface = CWWiFiClient.shared().interface(),
-              let ssid = interface.ssid() else {
-            return nil
-        }
-
-        return (
-            ssid: ssid,
-            bssid: interface.bssid(),
-            rssi: interface.rssiValue(),
-            channel: interface.wlanChannel()
-        )
-    }
-    static func connect(to network: CWNetwork, password: String? = nil) async throws {
-        guard let interface = CWWiFiClient.shared().interface() else {
-            throw NSError(
-                domain: "NetworkManager",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "No Wi-Fi interface available"]
-            )
-        }
-
-        try interface.associate(to: network, password: password)
-    }
-
-    static func currentWiFiDetail() -> WiFiConnectionDetail? {
-        guard let interface = CWWiFiClient.shared().interface(),
-              let ssid = interface.ssid(), !ssid.isEmpty else {
-            return nil
-        }
-
-        return WiFiConnectionDetail(
-            ssid: ssid,
-            bssid: interface.bssid(),
-            rssi: interface.rssiValue(),
-            bars: signalBars(for: interface.rssiValue()),
-            channel: interface.wlanChannel(),
-            band: bandText(channel: interface.wlanChannel())
-        )
-    }
-
-    static func wifiServiceName() -> String? {
-        getAdapters().first { service in
-            let lower = service.lowercased()
-            return lower.contains("wifi") || lower.contains("wlan")
-        }
-    }
-
-    static func networkInfo(service: String) -> NetworkServiceInfo? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
-        process.arguments = ["-getinfo", service]
-
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard let output = String(data: data, encoding: .utf8) else { return nil }
-            return parseNetworkInfo(output)
-        } catch {
-            return nil
-        }
-    }
-
-    private static func parseNetworkInfo(_ output: String) -> NetworkServiceInfo {
-        func line(_ prefix: String) -> String? {
-            output.split(separator: "\n")
-                .first { $0.hasPrefix(prefix) }
-                .map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
-        }
-
-        let dns = (line("DNS servers") ?? line("DNS")).flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } } ?? []
-
-        return NetworkServiceInfo(
-            ipAddress: line("IP address") ?? "",
-            subnetMask: line("Subnet mask") ?? "",
-            gateway: line("Gateway") ?? "",
-            dns: dns
-        )
-    }
-
-    static func latencyMillis(to host: String, port: UInt16 = 443) -> Int? {
-        let start = Date()
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
-        let semaphore = DispatchSemaphore(value: 0)
-        final class Box: @unchecked Sendable { var value: Int? = nil }
-        let box = Box()
-        connection.stateUpdateHandler = { state in
-            if state == .ready, box.value == nil {
-                box.value = Int(Date().timeIntervalSince(start) * 1000)
-                semaphore.signal()
-            }
-        }
-        connection.start(queue: .global())
-        _ = semaphore.wait(timeout: .now() + 3)
-        connection.cancel()
-        return box.value
-    }
 
     private static func signalBars(for rssi: Int) -> Double {
         switch rssi {
@@ -250,7 +235,8 @@ class NetworkManager{
         }
     }
 
-    private static func bandText(channel: CWChannel?) -> String {
+    /// `nil` means the band is unknown; the view supplies the localized label.
+    private static func bandText(channel: CWChannel?) -> String? {
         switch channel?.channelBand {
         case .band6GHz:
             return "6 GHz"
@@ -259,21 +245,39 @@ class NetworkManager{
         case .band2GHz:
             return "2 GHz"
         default:
-            return Loc.Row.unknownBand
+            return nil
         }
     }
 }
 
-struct WiFiConnectionDetail: Hashable {
+/// Resumes a continuation at most once (ready, failure and timeout race each other).
+nonisolated private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+
+    init(_ continuation: CheckedContinuation<T, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: T) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume(returning: value)
+    }
+}
+
+nonisolated struct WiFiConnectionDetail: Hashable, Sendable {
     let ssid: String
     let bssid: String?
     let rssi: Int
     let bars: Double
-    let channel: CWChannel?
-    let band: String
+    let channelNumber: Int?
+    let band: String?
 }
 
-struct NetworkServiceInfo: Hashable {
+nonisolated struct NetworkServiceInfo: Hashable, Sendable {
     let ipAddress: String
     let subnetMask: String
     let gateway: String

@@ -9,6 +9,7 @@ import Charts
 
 struct MenuBarContentView: View {
     @ObservedObject var monitor: NetworkMonitor
+    @ObservedObject var location: LocationPermission
 
     @State private var selection: String = "wifi"
     @State private var selectedAdapter: NetworkInterfaceInfo = NetworkInterfaceInfo()
@@ -32,6 +33,11 @@ struct MenuBarContentView: View {
             } else {
                 adapterContent
             }
+
+            Divider()
+                .padding(.vertical, 4)
+
+            footer
         }
         .listStyle(.inset)
         .padding(8)
@@ -47,8 +53,14 @@ struct MenuBarContentView: View {
                 WifiToggleView(enabled: $monitor.isWiFiEnabled)
                     .padding(.horizontal, 4)
 
-                if let detail = monitor.wifiDetail {
+                if !location.isAuthorized {
                     Divider().padding(.vertical, 4)
+                    locationHint
+                }
+
+                Divider().padding(.vertical, 4)
+
+                if let detail = monitor.wifiDetail {
                     WifiDetailView(
                         detail: detail,
                         gateway: monitor.gatewayInfo,
@@ -62,49 +74,91 @@ struct MenuBarContentView: View {
                             .padding(.horizontal, 4)
                             .padding(.bottom, 4)
                     }
-
-                    if pendingWifiNetwork == nil {
-                        WifiListView(
-                            title: Loc.WiFiTab.knownNetworks,
-                            networks: knownSeenWifiNetworks,
-                            isLoading: monitor.isLoading,
-                            selectedNetwork: monitor.connectedWifi,
-                            onSelectNetwork: beginPasswordEntry,
-                            scrollHeight: 72
-                        )
-
-                        Divider()
-                            .padding(.vertical, 4)
-
-                        WifiListView(
-                            title: Loc.WiFiTab.networks,
-                            networks: monitor.seenWifiNetworks,
-                            isLoading: monitor.isLoading,
-                            selectedNetwork: monitor.connectedWifi,
-                            onSelectNetwork: beginPasswordEntry,
-                            scrollHeight: 108
-                        )
-
-                        Divider()
-                            .padding(.vertical, 4)
-
-                        Link(Loc.WiFiTab.settingsLink,
-                             destination: URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
-                            .padding(.horizontal, 4)
-                        .buttonStyle(.borderless)
-                        .foregroundColor(.white)
-                    }
                 } else {
                     Text(Loc.Detail.notConnected)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
+                        .padding(.horizontal, 4)
+                }
+
+                Divider().padding(.vertical, 4)
+
+                // The lists stay available while disconnected; that is when
+                // they are needed most.
+                if let network = pendingWifiNetwork {
+                    wifiPasswordView(for: network)
+                } else {
+                    networkLists
                 }
             }
             .transition(.opacity)
         } else {
             wifiOffView
         }
+    }
+
+    @ViewBuilder
+    private var networkLists: some View {
+        WifiListView(
+            title: Loc.WiFiTab.knownNetworks,
+            networks: knownSeenWifiNetworks,
+            isLoading: monitor.isLoading,
+            selectedNetwork: monitor.connectedWifi,
+            onSelectNetwork: beginPasswordEntry,
+            scrollHeight: 72
+        )
+
+        Divider()
+            .padding(.vertical, 4)
+
+        WifiListView(
+            title: Loc.WiFiTab.networks,
+            networks: monitor.seenWifiNetworks,
+            isLoading: monitor.isLoading,
+            selectedNetwork: monitor.connectedWifi,
+            onSelectNetwork: beginPasswordEntry,
+            scrollHeight: 108
+        )
+
+        Divider()
+            .padding(.vertical, 4)
+
+        Link(Loc.WiFiTab.settingsLink,
+             destination: URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+            .padding(.horizontal, 4)
+        .buttonStyle(.borderless)
+        .foregroundColor(.white)
+    }
+
+    private var locationHint: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(Loc.Location.hint, systemImage: "location.slash")
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if location.canRequest {
+                Button(Loc.Location.allow) {
+                    location.requestIfNeeded()
+                }
+            } else {
+                Link(Loc.Location.openSettings, destination: LocationPermission.privacySettingsURL)
+                    .font(.footnote)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var footer: some View {
+        HStack {
+            Spacer()
+            Button(Loc.App.quit) {
+                NSApplication.shared.terminate(nil)
+            }
+            .keyboardShortcut("q")
+            .buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 4)
     }
 
     private var wifiOffView: some View {
@@ -149,10 +203,12 @@ struct MenuBarContentView: View {
 
     private var knownSeenWifiNetworks: Set<CWNetwork> {
         monitor.seenWifiNetworks.filter { network in
-            NetworkManager.knownWiFiNetworks().contains { profile in
-                profile.ssid == network.ssid
-            }
+            network.ssid.map(monitor.knownSSIDs.contains) ?? false
         }
+    }
+
+    private func isOpen(_ network: CWNetwork) -> Bool {
+        network.supportsSecurity(.none)
     }
 
     private func wifiPasswordView(for network: CWNetwork) -> some View {
@@ -164,10 +220,12 @@ struct MenuBarContentView: View {
                 onSelect: { }
             )
 
-            SecureField(Loc.Connect.passwordPlaceholder, text: $wifiPassword)
-                .textFieldStyle(.roundedBorder)
-                .focused($isPasswordFocused)
-                .disabled(isConnectingWifi)
+            if !isOpen(network) {
+                SecureField(Loc.Connect.passwordPlaceholder, text: $wifiPassword)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isPasswordFocused)
+                    .disabled(isConnectingWifi)
+            }
 
             if let wifiConnectionError {
                 Text(wifiConnectionError)
@@ -207,6 +265,7 @@ struct MenuBarContentView: View {
     }
 
     private func beginPasswordEntry(for network: CWNetwork) {
+        guard let ssid = network.ssid, ssid != monitor.connectedWifi else { return }
         pendingWifiNetwork = network
         wifiPassword = ""
         wifiConnectionError = nil
@@ -220,21 +279,20 @@ struct MenuBarContentView: View {
     }
 
     private func connect(to network: CWNetwork) {
+        guard let ssid = network.ssid else { return }
         let password = wifiPassword.isEmpty ? nil : wifiPassword
         isConnectingWifi = true
         wifiConnectionError = nil
 
         Task {
             do {
-                try await NetworkManager.connect(to: network, password: password)
+                try await NetworkManager.connect(toSSID: ssid, password: password)
+                cancelPasswordEntry()
                 await monitor.refresh()
-                pendingWifiNetwork = nil
-                wifiPassword = ""
             } catch {
                 wifiConnectionError = error.localizedDescription
+                isConnectingWifi = false
             }
-
-            isConnectingWifi = false
         }
     }
 }
@@ -274,12 +332,12 @@ struct WifiDetailView: View {
                 Text("\(detail.rssi) dBm")
                     .font(.caption)
                     .monospacedDigit()
-                if let channel = detail.channel?.channelNumber {
+                if let channel = detail.channelNumber {
                     Text("Kanal \(channel)")
                         .font(.caption)
                         .monospacedDigit()
                 }
-                Text(detail.band)
+                Text(detail.band ?? Loc.Row.unknownBand)
                     .font(.caption)
                     .monospacedDigit()
                 Spacer()

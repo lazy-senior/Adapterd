@@ -5,14 +5,15 @@
 
 import Foundation
 import CoreWLAN
-import Network
 import Combine
 
 @MainActor
-class NetworkMonitor: ObservableObject{
+final class NetworkMonitor: ObservableObject {
+    static let shared = NetworkMonitor()
 
     @Published var networkAdapters: [NetworkInterfaceInfo] = []
     @Published var seenWifiNetworks: Set<CWNetwork> = []
+    @Published var knownSSIDs: Set<String> = []
     @Published var connectedWifi: String = ""
     @Published var isLoading = false
 
@@ -22,16 +23,26 @@ class NetworkMonitor: ObservableObject{
     @Published var latencyMs: Int?
     @Published var signalHistory: [SignalSample] = []
 
+    let location = LocationPermission()
+
     private var timer: Timer?
+    private var isRefreshing = false
     private var previousSSID: String?
     private var notifiedWeak = false
 
-    func start() async {
-        await refresh()
+    func start() {
+        guard timer == nil else { return }
 
-        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+        location.onChange = { [weak self] in
+            Task { await self?.refresh() }
+        }
+        location.requestIfNeeded()
+
+        Task { await refresh() }
+
+        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                await self.refresh()
+                await self?.refresh()
             }
         }
     }
@@ -48,30 +59,39 @@ class NetworkMonitor: ObservableObject{
     }
 
     func refresh() async {
-        let shouldShowLoading = networkAdapters.isEmpty && seenWifiNetworks.isEmpty
-        if shouldShowLoading {
+        // A manual refresh (e.g. after connecting) can overlap with the timer.
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        if networkAdapters.isEmpty && seenWifiNetworks.isEmpty {
             isLoading = true
         }
 
-        let adapters = await Task.detached {
-            await NetworkManager.getNetworkInterfaces()
+        // All blocking system calls happen here, off the main thread.
+        let snapshot = await Task.detached(priority: .utility) {
+            NetworkSnapshot.capture()
         }.value
 
-        let networks = await Task.detached{
-            await NetworkManager.visibleWiFiNetworks()
-        }.value
-
-        let detail = await Task.detached {
-            NetworkManager.currentWiFiDetail()
-        }.value
-
-        await MainActor.run {
-            self.networkAdapters = adapters
-            self.seenWifiNetworks = networks
-            self.wifiDetail = detail
-            self.connectedWifi = detail?.ssid ?? ""
-            self.isLoading = false
+        var latency: Int?
+        if let gateway = snapshot.serviceInfo?.gateway, !gateway.isEmpty {
+            latency = await NetworkManager.latencyMillis(to: gateway)
         }
+
+        apply(snapshot, latency: latency)
+    }
+
+    private func apply(_ snapshot: NetworkSnapshot, latency: Int?) {
+        let detail = snapshot.detail
+
+        networkAdapters = snapshot.adapters
+        seenWifiNetworks = snapshot.networks
+        knownSSIDs = snapshot.knownSSIDs
+        wifiDetail = detail
+        connectedWifi = detail?.ssid ?? ""
+        gatewayInfo = snapshot.serviceInfo
+        latencyMs = latency
+        isLoading = false
 
         if let detail {
             signalHistory.append(SignalSample(timestamp: Date(), rssi: detail.rssi, bars: detail.bars))
@@ -99,14 +119,28 @@ class NetworkMonitor: ObservableObject{
             )
         }
         previousSSID = detail?.ssid
+    }
+}
 
-        if let service = NetworkManager.wifiServiceName(),
-           let info = NetworkManager.networkInfo(service: service) {
-            gatewayInfo = info
-            if !info.gateway.isEmpty {
-                latencyMs = NetworkManager.latencyMillis(to: info.gateway)
-            }
-        }
+/// Everything one refresh reads from the system, gathered on a background thread.
+///
+/// `CWNetwork` is not marked `Sendable`, but the scan results are immutable
+/// snapshots that are only read after being handed to the main actor.
+nonisolated private struct NetworkSnapshot: @unchecked Sendable {
+    let adapters: [NetworkInterfaceInfo]
+    let networks: Set<CWNetwork>
+    let knownSSIDs: Set<String>
+    let detail: WiFiConnectionDetail?
+    let serviceInfo: NetworkServiceInfo?
+
+    static func capture() -> NetworkSnapshot {
+        NetworkSnapshot(
+            adapters: NetworkManager.getNetworkInterfaces(),
+            networks: NetworkManager.visibleWiFiNetworks(),
+            knownSSIDs: NetworkManager.knownWiFiSSIDs(),
+            detail: NetworkManager.currentWiFiDetail(),
+            serviceInfo: NetworkManager.wifiServiceInfo()
+        )
     }
 }
 

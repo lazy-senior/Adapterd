@@ -62,6 +62,16 @@ enum Loc {
     enum Row {
         static var unknownBand: String { t("Unknown") }
     }
+
+    enum Location {
+        static var hint: String { t("Location access is needed to show Wi-Fi network names.") }
+        static var allow: String { t("Allow Location Access") }
+        static var openSettings: String { t("Open Privacy Settings ...") }
+    }
+
+    enum App {
+        static var quit: String { t("Quit Adapterd") }
+    }
 }
 
 private enum translations {
@@ -87,6 +97,10 @@ private enum translations {
         "You are no longer connected.": "You are no longer connected.",
         "Weak Signal": "Weak Signal",
         "Unknown": "Unknown",
+        "Location access is needed to show Wi-Fi network names.": "Location access is needed to show Wi-Fi network names.",
+        "Allow Location Access": "Allow Location Access",
+        "Open Privacy Settings ...": "Open Privacy Settings …",
+        "Quit Adapterd": "Quit Adapterd",
     ]
 
     static let de: [String: String] = [
@@ -111,5 +125,9 @@ private enum translations {
         "You are no longer connected.": "Die Verbindung ist unterbrochen.",
         "Weak Signal": "Schaches Signal",
         "Unknown": "Unbekannt",
+        "Location access is needed to show Wi-Fi network names.": "Für WLAN-Namen wird der Zugriff auf den Standort benötigt.",
+        "Allow Location Access": "Standortzugriff erlauben",
+        "Open Privacy Settings ...": "Datenschutz-Einstellungen öffnen …",
+        "Quit Adapterd": "Adapterd beenden",
     ]
 }

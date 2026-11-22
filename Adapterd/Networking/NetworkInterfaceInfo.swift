@@ -6,7 +6,7 @@
 import Foundation
 import SystemConfiguration
 
-struct NetworkInterfaceInfo: Hashable {
+nonisolated struct NetworkInterfaceInfo: Hashable, Sendable {
     let bsdName: String
     let displayName: String
     let interfaceType: String
@@ -26,16 +26,17 @@ struct NetworkInterfaceInfo: Hashable {
     }
 
     init(interface: SCNetworkInterface) {
-        self.bsdName = SCNetworkInterfaceGetBSDName(interface) as String? ?? ""
+        let bsdName = SCNetworkInterfaceGetBSDName(interface) as String? ?? ""
+        self.bsdName = bsdName
         self.displayName = SCNetworkInterfaceGetLocalizedDisplayName(interface) as String? ?? ""
         self.interfaceType = SCNetworkInterfaceGetInterfaceType(interface) as String? ?? ""
         self.hardwareAddress = SCNetworkInterfaceGetHardwareAddressString(interface) as String? ?? ""
-        self.ipAddress = ipv4Address(forBSDName: self.bsdName)
-        self.ipv6Address = ipv6Address(forBSDName: self.bsdName)
-        self.isUp = interfaceIsUp(forBSDName: self.bsdName)
+        self.ipAddress = Self.ipv4Address(forBSDName: bsdName)
+        self.ipv6Address = Self.ipv6Address(forBSDName: bsdName)
+        self.isUp = Self.interfaceIsUp(forBSDName: bsdName)
     }
 
-    private func ipv4Address(forBSDName name: String) -> String {
+    private static func ipv4Address(forBSDName name: String) -> String {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return "" }
         defer { freeifaddrs(ifaddr) }
@@ -58,7 +59,7 @@ struct NetworkInterfaceInfo: Hashable {
         return ""
     }
 
-    private func ipv6Address(forBSDName name: String) -> String {
+    private static func ipv6Address(forBSDName name: String) -> String {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return "" }
         defer { freeifaddrs(ifaddr) }
@@ -81,7 +82,7 @@ struct NetworkInterfaceInfo: Hashable {
         return ""
     }
 
-    private func interfaceIsUp(forBSDName name: String) -> Bool {
+    private static func interfaceIsUp(forBSDName name: String) -> Bool {
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return false }
         defer { freeifaddrs(ifaddr) }
