@@ -15,6 +15,10 @@ nonisolated struct NetworkInterfaceInfo: Hashable, Sendable {
     let ipv6Address: String
     let isUp: Bool
 
+    var category: AdapterCategory {
+        AdapterCategory(interfaceType: interfaceType, displayName: displayName)
+    }
+
     init() {
         bsdName = ""
         displayName = ""

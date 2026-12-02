@@ -42,15 +42,20 @@ struct MenuBarContentView: View {
         .listStyle(.inset)
         .padding(8)
         .frame(width: 320)
+        // Scan only while the panel is actually on screen.
+        .background(PanelVisibilityObserver { visible in
+            monitor.setPanelVisible(visible)
+        })
         .animation(.easeInOut(duration: 0.2), value: selection)
         .animation(.easeInOut(duration: 0.2), value: pendingWifiNetwork?.ssid ?? "")
     }
 
     @ViewBuilder
     private var wifiContent: some View {
-        if monitor.isWiFiEnabled {
+        if monitor.isWiFiPoweredOn {
             VStack(alignment: .leading, spacing: 0) {
-                WifiToggleView(enabled: $monitor.isWiFiEnabled)
+                Text(Loc.Picker.wifi)
+                    .fontWeight(.bold)
                     .padding(.horizontal, 4)
 
                 if !location.isAuthorized {
@@ -63,6 +68,7 @@ struct MenuBarContentView: View {
                 if let detail = monitor.wifiDetail {
                     WifiDetailView(
                         detail: detail,
+                        isHotspot: monitor.isConnectedToHotspot,
                         gateway: monitor.gatewayInfo,
                         latencyMs: monitor.latencyMs,
                         showHistory: $showHistory
@@ -74,7 +80,9 @@ struct MenuBarContentView: View {
                             .padding(.horizontal, 4)
                             .padding(.bottom, 4)
                     }
-                } else {
+                } else if location.isAuthorized {
+                    // Without location access macOS hides the SSID, so we can't
+                    // tell "not connected" apart; the hint above explains it.
                     Text(Loc.Detail.notConnected)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -100,6 +108,21 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var networkLists: some View {
+        // Like the system Wi-Fi menu, hotspots get their own section on top.
+        if !hotspotWifiNetworks.isEmpty {
+            WifiListView(
+                title: Loc.WiFiTab.personalHotspot,
+                networks: hotspotWifiNetworks,
+                isLoading: false,
+                selectedNetwork: monitor.connectedWifi,
+                onSelectNetwork: beginPasswordEntry,
+                scrollHeight: 72
+            )
+
+            Divider()
+                .padding(.vertical, 4)
+        }
+
         WifiListView(
             title: Loc.WiFiTab.knownNetworks,
             networks: knownSeenWifiNetworks,
@@ -114,7 +137,7 @@ struct MenuBarContentView: View {
 
         WifiListView(
             title: Loc.WiFiTab.networks,
-            networks: monitor.seenWifiNetworks,
+            networks: otherSeenWifiNetworks,
             isLoading: monitor.isLoading,
             selectedNetwork: monitor.connectedWifi,
             onSelectNetwork: beginPasswordEntry,
@@ -124,12 +147,12 @@ struct MenuBarContentView: View {
         Divider()
             .padding(.vertical, 4)
 
-        Link(Loc.WiFiTab.settingsLink,
-             destination: URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+        Link(Loc.WiFiTab.settingsLink, destination: Self.wifiSettingsURL)
             .padding(.horizontal, 4)
-        .buttonStyle(.borderless)
-        .foregroundColor(.white)
+            .buttonStyle(.borderless)
     }
+
+    private static let wifiSettingsURL = URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!
 
     private var locationHint: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -165,9 +188,12 @@ struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Loc.WiFiOff.title)
                 .fontWeight(.semibold)
-            Button(Loc.WiFiOff.reenable) {
-                monitor.setWiFiEnabled(true)
-            }
+            Text(Loc.WiFiOff.hint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link(Loc.WiFiTab.settingsLink, destination: Self.wifiSettingsURL)
+                .buttonStyle(.borderless)
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 4)
@@ -175,36 +201,49 @@ struct MenuBarContentView: View {
 
     @ViewBuilder
     private var adapterContent: some View {
-        AdapterListView(
-            title: "Ethernet",
-            adapters: monitor.networkAdapters.filter { $0.displayName.contains("Ethernet") },
-            isLoading: monitor.isLoading,
-            selectedAdapter: $selectedAdapter
-        )
-        Divider()
-            .padding(.vertical, 4)
-        AdapterListView(
-            title: "Thunderbolt",
-            adapters: monitor.networkAdapters.filter { $0.displayName.contains("Thunderbolt") },
-            isLoading: monitor.isLoading,
-            selectedAdapter: $selectedAdapter
-        )
-        Divider()
-            .padding(.vertical, 4)
-        AdapterListView(
-            title: "Andere Adapter",
-            adapters: monitor.networkAdapters.filter { adapter in
-                !adapter.displayName.contains("Thunderbolt") && !adapter.displayName.contains("Ethernet")
-            },
-            isLoading: monitor.isLoading,
-            selectedAdapter: $selectedAdapter
-        )
+        ForEach(Array(AdapterCategory.allCases.enumerated()), id: \.offset) { index, category in
+            if index > 0 {
+                Divider()
+                    .padding(.vertical, 4)
+            }
+            AdapterListView(
+                title: title(for: category),
+                adapters: monitor.networkAdapters.filter { $0.category == category },
+                isLoading: monitor.isLoading,
+                selectedAdapter: $selectedAdapter
+            )
+        }
     }
 
-    private var knownSeenWifiNetworks: Set<CWNetwork> {
-        monitor.seenWifiNetworks.filter { network in
-            network.ssid.map(monitor.knownSSIDs.contains) ?? false
+    private func title(for category: AdapterCategory) -> String {
+        switch category {
+        case .ethernet: return Loc.Adapters.ethernet
+        case .thunderbolt: return Loc.Adapters.thunderbolt
+        case .other: return Loc.Adapters.other
         }
+    }
+
+    /// Personal Hotspots (iPhone/iPad) in range.
+    private var hotspotWifiNetworks: [CWNetwork] {
+        sortedForDisplay(monitor.seenWifiNetworks.filter(\.isPersonalHotspot))
+    }
+
+    /// Known networks in range, connected one first, then by signal.
+    private var knownSeenWifiNetworks: [CWNetwork] {
+        sortedForDisplay(monitor.seenWifiNetworks.filter { !$0.isPersonalHotspot && isKnown($0) })
+    }
+
+    /// Everything else in range (no network is listed twice).
+    private var otherSeenWifiNetworks: [CWNetwork] {
+        sortedForDisplay(monitor.seenWifiNetworks.filter { !$0.isPersonalHotspot && !isKnown($0) })
+    }
+
+    private func isKnown(_ network: CWNetwork) -> Bool {
+        network.ssid.map(monitor.knownSSIDs.contains) ?? false
+    }
+
+    private func sortedForDisplay(_ networks: Set<CWNetwork>) -> [CWNetwork] {
+        NetworkSelection.displayOrder(networks, connectedSSID: monitor.wifiDetail?.ssid) { $0.scanEntry }
     }
 
     private func isOpen(_ network: CWNetwork) -> Bool {
@@ -288,7 +327,7 @@ struct MenuBarContentView: View {
             do {
                 try await NetworkManager.connect(toSSID: ssid, password: password)
                 cancelPasswordEntry()
-                await monitor.refresh()
+                await monitor.refresh(full: true)
             } catch {
                 wifiConnectionError = error.localizedDescription
                 isConnectingWifi = false
@@ -299,6 +338,7 @@ struct MenuBarContentView: View {
 
 struct WifiDetailView: View {
     let detail: WiFiConnectionDetail
+    let isHotspot: Bool
     let gateway: NetworkServiceInfo?
     let latencyMs: Int?
     @Binding var showHistory: Bool
@@ -306,7 +346,7 @@ struct WifiDetailView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: detail.bars > 0.33 ? "wifi" : "wifi.exclamationmark")
+                Image(systemName: isHotspot ? "personalhotspot" : (detail.bars > 0.33 ? "wifi" : "wifi.exclamationmark"))
                 Text(detail.ssid)
                     .fontWeight(.semibold)
                 Spacer()
@@ -333,7 +373,7 @@ struct WifiDetailView: View {
                     .font(.caption)
                     .monospacedDigit()
                 if let channel = detail.channelNumber {
-                    Text("Kanal \(channel)")
+                    Text("\(Loc.Detail.channel) \(channel)")
                         .font(.caption)
                         .monospacedDigit()
                 }
@@ -341,8 +381,8 @@ struct WifiDetailView: View {
                     .font(.caption)
                     .monospacedDigit()
                 Spacer()
-                if let gateway, !gateway.gateway.isEmpty {
-                    Text("\(Loc.Detail.gateway): \(gateway.gateway)")
+                if let gateway, !gateway.displayGateway.isEmpty {
+                    Text("\(Loc.Detail.gateway): \(gateway.displayGateway)")
                         .font(.caption)
                         .monospacedDigit()
                         .lineLimit(1)

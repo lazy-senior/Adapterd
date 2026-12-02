@@ -26,11 +26,8 @@ enum Loc {
     enum WiFiTab {
         static var knownNetworks: String { t("Known Networks") }
         static var networks: String { t("Networks") }
+        static var personalHotspot: String { t("Personal Hotspot") }
         static var settingsLink: String { t("Wi-Fi Settings ...") }
-    }
-
-    enum Toggle {
-        static var label: String { t("Wi-Fi") }
     }
 
     enum Connect {
@@ -50,7 +47,7 @@ enum Loc {
 
     enum WiFiOff {
         static var title: String { t("Wi-Fi is off") }
-        static var reenable: String { t("Re-enable Wi-Fi") }
+        static var hint: String { t("Turn Wi-Fi on in Control Center or Settings.") }
     }
 
     enum Notification {
@@ -69,6 +66,12 @@ enum Loc {
         static var openSettings: String { t("Open Privacy Settings ...") }
     }
 
+    enum Adapters {
+        static var ethernet: String { t("Ethernet") }
+        static var thunderbolt: String { t("Thunderbolt") }
+        static var other: String { t("Other Adapters") }
+    }
+
     enum App {
         static var quit: String { t("Quit Adapterd") }
     }
@@ -81,6 +84,7 @@ private enum translations {
         "Ethernet": "Ethernet",
         "Known Networks": "Known Networks",
         "Networks": "Networks",
+        "Personal Hotspot": "Personal Hotspot",
         "Wi-Fi Settings ...": "Wi-Fi Settings …",
         "Password": "Password",
         "Cancel": "Cancel",
@@ -92,7 +96,9 @@ private enum translations {
         "Time": "Time",
         "Not connected": "Not connected",
         "Wi-Fi is off": "Wi-Fi is off",
-        "Re-enable Wi-Fi": "Re-enable Wi-Fi",
+        "Turn Wi-Fi on in Control Center or Settings.": "Turn Wi-Fi on in Control Center or Settings.",
+        "Thunderbolt": "Thunderbolt",
+        "Other Adapters": "Other Adapters",
         "Wi-Fi Disconnected": "Wi-Fi Disconnected",
         "You are no longer connected.": "You are no longer connected.",
         "Weak Signal": "Weak Signal",
@@ -109,6 +115,7 @@ private enum translations {
         "Ethernet": "Ethernet",
         "Known Networks": "Bekannte Netzwerke",
         "Networks": "Netzwerke",
+        "Personal Hotspot": "Persönlicher Hotspot",
         "Wi-Fi Settings ...": "WLAN-Einstellungen …",
         "Password": "Passwort",
         "Cancel": "Abbrechen",
@@ -120,10 +127,12 @@ private enum translations {
         "Time": "Zeit",
         "Not connected": "Nicht verbunden",
         "Wi-Fi is off": "WLAN ist aus",
-        "Re-enable Wi-Fi": "WLAN wieder aktivieren",
+        "Turn Wi-Fi on in Control Center or Settings.": "Schalte WLAN im Kontrollzentrum oder in den Einstellungen ein.",
+        "Thunderbolt": "Thunderbolt",
+        "Other Adapters": "Andere Adapter",
         "Wi-Fi Disconnected": "WLAN getrennt",
         "You are no longer connected.": "Die Verbindung ist unterbrochen.",
-        "Weak Signal": "Schaches Signal",
+        "Weak Signal": "Schwaches Signal",
         "Unknown": "Unbekannt",
         "Location access is needed to show Wi-Fi network names.": "Für WLAN-Namen wird der Zugriff auf den Standort benötigt.",
         "Allow Location Access": "Standortzugriff erlauben",

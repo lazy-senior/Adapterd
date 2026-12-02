@@ -25,6 +25,6 @@ struct AdapterPickerView: View {
 }
 
 #Preview {
-    @State var selection: String = "wifi"
+    @Previewable @State var selection: String = "wifi"
     AdapterPickerView(selection: $selection)
 }

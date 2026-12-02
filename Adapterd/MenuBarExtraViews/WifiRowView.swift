@@ -39,6 +39,8 @@ struct WifiRowView: View {
                 onSelect: onSelect
             ) {
                 switch iconStyle {
+                case .signal where network.isPersonalHotspot:
+                    Image(systemName: "personalhotspot")
                 case .signal:
                     Image(systemName: "wifi", variableValue: signalStrengthValue)
                 case .password:
@@ -55,18 +57,7 @@ struct WifiRowView: View {
     }
 
     private var bandText: String {
-        switch network.wlanChannel?.channelBand {
-        case .band2GHz:
-            return "2 GHz"
-        case .band5GHz:
-            return "5 GHz"
-        case .band6GHz:
-            return "6 GHz"
-        case .bandUnknown, nil:
-            return Loc.Row.unknownBand
-        @unknown default:
-            return Loc.Row.unknownBand
-        }
+        WiFiBand(network.wlanChannel?.channelBand).label ?? Loc.Row.unknownBand
     }
 
     private var isSecured: Bool {
@@ -74,14 +65,7 @@ struct WifiRowView: View {
     }
 
     private var signalStrengthValue: Double {
-        switch network.rssiValue {
-        case let rssi where rssi >= -60:
-            return 1.0
-        case let rssi where rssi >= -75:
-            return 0.66
-        default:
-            return 0.33
-        }
+        SignalStrength.bars(forRSSI: network.rssiValue)
     }
 }
 

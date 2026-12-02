@@ -34,7 +34,7 @@ struct SelectableRowView<Icon: View, Trailing: View>: View {
         Button(action: onSelect) {
             HStack {
                 Label {
-                    Text(title).font(.default)
+                    Text(title).font(.body)
                 } icon: {
                     icon()
                         .font(.title3)
@@ -50,7 +50,7 @@ struct SelectableRowView<Icon: View, Trailing: View>: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 4)
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
         }
         .buttonStyle(.borderless)
         .background {

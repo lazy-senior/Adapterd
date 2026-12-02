@@ -10,7 +10,8 @@ import CoreWLAN
 
 struct WifiListView: View {
     var title: String
-    var networks: Set<CWNetwork>
+    /// Already in display order.
+    var networks: [CWNetwork]
     var isLoading: Bool
     var selectedNetwork: String
     var onSelectNetwork: (CWNetwork) -> Void
@@ -19,7 +20,7 @@ struct WifiListView: View {
     var body: some View {
         SelectableListSection(
             title: title,
-            items: Array(networks),
+            items: networks,
             isLoading: isLoading,
             scrollHeight: scrollHeight
         ) { network in

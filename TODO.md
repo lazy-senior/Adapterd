@@ -1,6 +1,6 @@
 # Adapterd – TODOs & Improvements
 
-Review of `main` at `a4c0514` (2026-11-22). **P0 items fixed on 2026-11-22** (see the status note under "Does it work?").
+Review of `main` at `a4c0514` (2026-11-22). **P0 items fixed on 2026-11-22; most P1–P3 items on 2026-12-02** (see the status note under "Does it work?").
 
 ## What the app does
 
@@ -54,18 +54,25 @@ After patching these 3 in a throwaway copy, the build **succeeds**. The app laun
 
 ## P1 – Functional bugs & UX
 
-- [ ] **The Wi-Fi toggle is fake.** It only hides the UI (`NetworkMonitor.swift:46`, with a comment admitting it). Either remove it, or drop the sandbox and use `CWInterface.setPower(_:)` (fine if not shipping on the Mac App Store). A toggle that doesn't toggle is confusing.
-- [ ] **Network list order jumps around.** `Array(Set<CWNetwork>)` has no stable order (`WifiListView.swift:22`). Sort by connected first, then RSSI, then SSID.
-- [ ] Known networks appear in both "Known" and "Networks". Remove known ones from the second list.
+- [x] **The Wi-Fi toggle is fake.** It only hides the UI (`NetworkMonitor.swift:46`, with a comment admitting it). Either remove it, or drop the sandbox and use `CWInterface.setPower(_:)` (fine if not shipping on the Mac App Store). A toggle that doesn't toggle is confusing.
+  - *Done:* removed. The tab shows the real radio state (`powerOn()`) and links to the Wi-Fi settings when it's off.
+- [x] **Network list order jumps around.** `Array(Set<CWNetwork>)` has no stable order (`WifiListView.swift:22`). Sort by connected first, then RSSI, then SSID.
+  - *Done:* `NetworkSelection.displayOrder`.
+- [x] Known networks appear in both "Known" and "Networks". Remove known ones from the second list.
+  - *Done:* Personal Hotspots also get their own section on top, like the system Wi-Fi menu.
 - [x] `knownSeenWifiNetworks` calls `NetworkManager.knownWiFiNetworks()` once **per network, on every render** (`MenuBarContentView.swift:152`). Cache the profile SSIDs in `NetworkMonitor` instead.
-- [ ] **Adapters are grouped by localized display-name substring** (`"Ethernet"`, `"Thunderbolt"`, `MenuBarContentView.swift:126-143`). Group by `SCNetworkInterfaceGetInterfaceType` / BSD name instead.
-- [ ] **Hardcoded UI strings bypass localization:** `"Kanal \(channel)"` (`MenuBarContentView.swift:278`, even though `Loc.Detail.channel` exists), `"Andere Adapter"` (`:141`), `"Ethernet"` and `"Thunderbolt"` section titles.
-- [ ] Typo: `"Schaches Signal"` → `"Schwaches Signal"` (`Localization.swift:112`).
-- [ ] `"2 GHz"` → `"2.4 GHz"` (`WifiRowView.swift:60`, `NetworkManager.swift:260`).
-- [ ] **Hardcoded white text** (`.foregroundStyle(.white)` in `SelectableRowView.swift:53`, `.foregroundColor(.white)` in `MenuBarContentView.swift:95`) is invisible in light mode. Use `.primary`.
-- [ ] The latency check connects to the **gateway on TCP 443**. Many routers don't listen there, so the result is either "no value" or a 3 s timeout. Consider TCP 53/80 to the gateway with a fallback, an ICMP-style probe, or a public host (and label which one).
-- [ ] Weak-signal notifications flap around the −75 dBm threshold. Add hysteresis and/or a minimum duration. The "disconnected" notification also fires when location access is lost or Wi-Fi is turned off on purpose.
-- [ ] The status item has a fixed width of 30 pt but also sets the SSID as its title (`StatusBarController.swift:24`), so the text is clipped. Use `NSStatusItem.variableLength`, or make showing the SSID a setting.
+- [x] **Adapters are grouped by localized display-name substring** (`"Ethernet"`, `"Thunderbolt"`, `MenuBarContentView.swift:126-143`). Group by `SCNetworkInterfaceGetInterfaceType` / BSD name instead.
+  - *Done:* `AdapterCategory` uses the interface type (Thunderbolt ports report "Ethernet", so the brand name is still checked).
+- [x] **Hardcoded UI strings bypass localization:** `"Kanal \(channel)"` (`MenuBarContentView.swift:278`, even though `Loc.Detail.channel` exists), `"Andere Adapter"` (`:141`), `"Ethernet"` and `"Thunderbolt"` section titles.
+- [x] Typo: `"Schaches Signal"` → `"Schwaches Signal"` (`Localization.swift:112`).
+- [x] `"2 GHz"` → `"2.4 GHz"` (`WifiRowView.swift:60`, `NetworkManager.swift:260`).
+- [x] **Hardcoded white text** (`.foregroundStyle(.white)` in `SelectableRowView.swift:53`, `.foregroundColor(.white)` in `MenuBarContentView.swift:95`) is invisible in light mode. Use `.primary`.
+- [x] The latency check connects to the **gateway on TCP 443**. Many routers don't listen there, so the result is either "no value" or a 3 s timeout. Consider TCP 53/80 to the gateway with a fallback, an ICMP-style probe, or a public host (and label which one).
+  - *Done:* ports 53/80/443 in parallel, a refused connection counts as a round trip, cancellable. On IPv6-only networks (CLAT placeholder `192.0.0.1`, e.g. iPhone hotspot) the IPv6 router is probed instead.
+- [x] Weak-signal notifications flap around the −75 dBm threshold. Add hysteresis and/or a minimum duration. The "disconnected" notification also fires when location access is lost or Wi-Fi is turned off on purpose.
+  - *Done:* `WeakSignalDetector` (2 samples below −75 dBm, recovers at −70 dBm). The disconnect notification is skipped when Wi-Fi is off or location access is missing.
+- [x] The status item has a fixed width of 30 pt but also sets the SSID as its title (`StatusBarController.swift:24`), so the text is clipped. Use `NSStatusItem.variableLength`, or make showing the SSID a setting.
+  - *Done:* obsolete with `MenuBarExtra`.
 - [ ] `NetworkInterfaceInfo` is used as the selection identity, but it's `Hashable` over IP and up/down state, so the selection is lost whenever an address changes. Use `bsdName` as the ID. Selecting an adapter currently does nothing anyway: either show adapter details or drop the selection.
 - [ ] IPv6 shows the *first* address found, usually link-local `fe80::…`. Prefer global addresses, or list them all.
 - [x] *(removed along with `networksetup`)* `getAdapters()` returns the error message *as an adapter name* on failure (`NetworkManager.swift:63`).
@@ -76,27 +83,39 @@ After patching these 3 in a throwaway copy, the build **succeeds**. The app laun
 ## P2 – Code quality / architecture
 
 - [ ] Remove dead code: ~~`currentWiFiInfo()`~~ and ~~`wifiPasswordView`~~ are done. `connectedWifi` is still left (it can be derived from `wifiDetail`).
-- [ ] Deduplicate the signal-bar thresholds and band-label logic (`WifiRowView` vs `NetworkManager`). Put them in one `extension CWNetwork` / `CWChannel`.
+- [x] Deduplicate the signal-bar thresholds and band-label logic (`WifiRowView` vs `NetworkManager`). Put them in one `extension CWNetwork` / `CWChannel`.
+  - *Done:* `SignalStrength` / `WiFiBand` in `NetworkLogic.swift`.
 - [ ] `NetworkInterfaceInfo` calls `getifaddrs` **3 times per interface**. Walk the list once in `getNetworkInterfaces()` and build a `[bsdName: (v4, v6, flags)]` map.
 - [ ] Replace the hand-rolled `Loc` dictionaries with a **String Catalog** (`Localizable.xcstrings`). You get Xcode tooling, pluralization and missing-translation warnings.
 - [ ] Use an enum for the tab selection instead of the `"wifi"`/`"ethernet"` strings.
-- [ ] Replace the `Timer` with a cancellable `Task` loop (`while !Task.isCancelled { …; try await Task.sleep(for: .seconds(10)) }`). (The timer now captures `self` weakly.) Consider polling faster while the panel is open and slower (or not at all, apart from signal and notifications) while it's closed.
+- [x] Replace the `Timer` with a cancellable `Task` loop (`while !Task.isCancelled { …; try await Task.sleep(for: .seconds(10)) }`). (The timer now captures `self` weakly.) Consider polling faster while the panel is open and slower (or not at all, apart from signal and notifications) while it's closed.
+  - *Done:* the expensive scan now runs only while the panel is open (`PanelVisibilityObserver`); with the panel closed only the current connection is read. The `Timer` itself is still there.
 - [ ] React to changes instead of only polling: `NWPathMonitor` for reachability, `CWEventDelegate` (`ssidDidChange`, `linkDidChange`, `linkQualityDidChange`) and `SCDynamicStore` notifications.
-- [ ] Consider migrating from `ObservableObject`/`@Published` to `@Observable`, given the macOS 26 target.
+- [ ] Consider migrating from `ObservableObject`/`@Published` to `@Observable` (available since macOS 14, the new target).
 - [ ] Turn on Swift 6 language mode. It's at 5.0, and there's already a warning that becomes an error in Swift 6 (`NetworkMonitor.swift:65`).
-- [ ] Fill the empty `#Preview {}` blocks or delete them. Fix the two `@State` → `@Previewable @State` warnings (`AdapterPickerView.swift:28`, `WifiToggleView.swift:27`).
+- [ ] Fill the empty `#Preview {}` blocks or delete them. ~~`@Previewable` warnings~~ fixed.
 - [ ] Replace `print` with `os.Logger`.
-- [ ] File header says `StatusBarItem.swift`; the file is `StatusBarController.swift`.
+- [x] File header says `StatusBarItem.swift`; the file is `StatusBarController.swift`.
+  - *Done:* file deleted.
 
 ## P3 – Project / repo hygiene
 
-- [ ] Add a `.gitignore` (Xcode template) and **untrack `xcuserdata/`** (`Adapterd.xcodeproj/xcuserdata/...` is committed).
-- [ ] `SUPPORTED_PLATFORMS` includes iOS and visionOS, and there are iOS-only Info.plist keys, but the code is AppKit/CoreWLAN only. Restrict to `macosx`.
-- [ ] `MACOSX_DEPLOYMENT_TARGET = 26.5` is very high for a small utility. Nothing obviously needs more than macOS 14/15 (Charts needs 13), so lowering it would reach more users. Decide deliberately.
-- [ ] Remove the unused `ENABLE_USER_SELECTED_FILES = readonly` entitlement setting. ~~Re-check `networksetup` under the sandbox~~ (no longer used; reads come from `SCDynamicStore`).
-- [ ] Add unit tests (there is no test target). Good first candidates: `parseNetworkInfo`, `preferredNetworksBySSID`/`isPreferred`, the signal-bar thresholds and the adapter grouping. Wrap CoreWLAN/SC calls behind a protocol so `NetworkMonitor` can be tested with fakes.
-- [ ] Update the README. The `MenuBarExtra` claim is now true; it should also mention notification permission, the Ethernet tab, the signal chart and how to quit.
+- [x] Add a `.gitignore` (Xcode template) and **untrack `xcuserdata/`** (`Adapterd.xcodeproj/xcuserdata/...` is committed).
+- [x] `SUPPORTED_PLATFORMS` includes iOS and visionOS, and there are iOS-only Info.plist keys, but the code is AppKit/CoreWLAN only. Restrict to `macosx`.
+  - *Done:* plus the iOS-only Info.plist keys and the unused Bluetooth/App Groups settings removed.
+- [x] `MACOSX_DEPLOYMENT_TARGET = 26.5` is very high for a small utility. Nothing obviously needs more than macOS 14/15 (Charts needs 13), so lowering it would reach more users. Decide deliberately.
+  - *Done:* lowered to 14.0. Building still needs Xcode 26.
+- [x] Remove the unused `ENABLE_USER_SELECTED_FILES = readonly` entitlement setting. ~~Re-check `networksetup` under the sandbox~~ (no longer used; reads come from `SCDynamicStore`).
+- [x] Add unit tests (there is no test target). Good first candidates: `parseNetworkInfo`, `preferredNetworksBySSID`/`isPreferred`, the signal-bar thresholds and the adapter grouping. Wrap CoreWLAN/SC calls behind a protocol so `NetworkMonitor` can be tested with fakes.
+  - *Done:* `AdapterdTests` (Swift Testing, 28 tests) for the logic in `NetworkLogic.swift`, plus a shared scheme. `NetworkMonitor` is not covered yet (it would need protocol-based fakes).
+- [x] Update the README. The `MenuBarExtra` claim is now true; it should also mention notification permission, the Ethernet tab, the signal chart and how to quit.
 - [ ] Add an app icon (`AppIcon.appiconset` is empty) and a LICENSE.
+
+## New findings (2026-12-02)
+
+- [ ] **Verify Personal Hotspot detection on a real iPhone hotspot.** It relies on an undocumented Apple beacon element (tag 221, OUI `00:17:F2`, type `0x06`) and only works with location access (without it CoreWLAN returns no beacon data). The section/icon could not be checked here.
+- [ ] Without location access the SSID is hidden, so the app can't tell whether Wi-Fi is connected. The panel now hides "Not connected" and the menu bar shows a neutral `wifi` icon, but the RSSI (which is still readable) could be shown too.
+- [ ] Still check by hand: opening/closing the panel from the menu bar, the password step, the location prompt.
 
 ## Feature ideas
 

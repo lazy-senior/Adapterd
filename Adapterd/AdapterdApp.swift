@@ -23,6 +23,10 @@ struct AdapterdApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The app is the host for the unit tests; don't scan or ask for
+        // permissions while tests run (e.g. on CI).
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+
         NotificationService.requestAuthorization()
         NetworkMonitor.shared.start()
     }
@@ -43,7 +47,10 @@ struct MenuBarLabel: View {
     }
 
     private var symbolName: String {
+        // Without location access the SSID is hidden, so "disconnected" is unknown.
+        guard monitor.location.isAuthorized else { return "wifi" }
         guard let detail = monitor.wifiDetail else { return "wifi.slash" }
+        if monitor.isConnectedToHotspot { return "personalhotspot" }
         return detail.bars > 0.33 ? "wifi" : "wifi.exclamationmark"
     }
 }

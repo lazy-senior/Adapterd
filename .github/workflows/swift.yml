@@ -2,13 +2,12 @@ name: Build
 
 on:
   push:
-    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
 
 jobs:
   build:
-    # The project targets macOS 26.5, so it needs a runner with an Xcode 26 SDK.
+    # Building needs an Xcode 26 SDK (the app itself runs on macOS 14+).
     runs-on: macos-26
 
     steps:
@@ -19,7 +18,7 @@ jobs:
       with:
         xcode-version: latest-stable
 
-    - name: Build
+    - name: Build and test
       run: |
         xcodebuild \
           -project Adapterd.xcodeproj \
@@ -27,4 +26,4 @@ jobs:
           -configuration Debug \
           -destination 'platform=macOS' \
           CODE_SIGNING_ALLOWED=NO \
-          build
+          test

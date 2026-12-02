@@ -34,7 +34,7 @@ nonisolated enum NetworkManager {
 
         do {
             let networks = try interface.scanForNetworks(withName: nil)
-            return preferredNetworksBySSID(from: networks)
+            return Set(NetworkSelection.bestPerSSID(networks) { $0.scanEntry })
         } catch {
             print("Wi-Fi scan failed:", error)
             return []
@@ -51,6 +51,11 @@ nonisolated enum NetworkManager {
         return Set(profiles.compactMap(\.ssid))
     }
 
+    /// Whether the Wi-Fi radio is switched on (in Control Center / Settings).
+    static func isWiFiPoweredOn() -> Bool {
+        CWWiFiClient.shared().interface()?.powerOn() ?? false
+    }
+
     static func currentWiFiDetail() -> WiFiConnectionDetail? {
         guard let interface = CWWiFiClient.shared().interface(),
               let ssid = interface.ssid(), !ssid.isEmpty else {
@@ -64,9 +69,9 @@ nonisolated enum NetworkManager {
             ssid: ssid,
             bssid: interface.bssid(),
             rssi: rssi,
-            bars: signalBars(for: rssi),
+            bars: SignalStrength.bars(forRSSI: rssi),
             channelNumber: channel?.channelNumber,
-            band: bandText(channel: channel)
+            band: WiFiBand(channel?.channelBand).label
         )
     }
 
@@ -85,7 +90,8 @@ nonisolated enum NetworkManager {
         }
 
         let matches = try interface.scanForNetworks(withName: ssid)
-        guard let network = preferredNetworksBySSID(from: matches).first(where: { $0.ssid == ssid }) else {
+        guard let network = NetworkSelection.bestPerSSID(matches, entry: { $0.scanEntry })
+            .first(where: { $0.ssid == ssid }) else {
             throw NSError(
                 domain: "NetworkManager",
                 code: 2,
@@ -120,6 +126,7 @@ nonisolated enum NetworkManager {
             }
 
             let serviceKey = String(key.dropLast("/IPv4".count))
+            let ipv6 = SCDynamicStoreCopyValue(store, "\(serviceKey)/IPv6" as CFString) as? [String: Any]
             let serviceDNS = SCDynamicStoreCopyValue(store, "\(serviceKey)/DNS" as CFString) as? [String: Any]
             let globalDNS = SCDynamicStoreCopyValue(store, "State:/Network/Global/DNS" as CFString) as? [String: Any]
             let dns = (serviceDNS?["ServerAddresses"] ?? globalDNS?["ServerAddresses"]) as? [String] ?? []
@@ -128,6 +135,8 @@ nonisolated enum NetworkManager {
                 ipAddress: (ipv4["Addresses"] as? [String])?.first ?? "",
                 subnetMask: (ipv4["SubnetMasks"] as? [String])?.first ?? "",
                 gateway: ipv4["Router"] as? String ?? "",
+                gateway6: ipv6?["Router"] as? String ?? "",
+                interfaceName: bsdName,
                 dns: dns
             )
         }
@@ -137,12 +146,34 @@ nonisolated enum NetworkManager {
 
     // MARK: Latency
 
-    /// Time until a TCP connection to `host:port` is established, or `nil` on
-    /// failure/timeout. Never blocks a thread while waiting.
+    /// Probes the gateway(s) on several common ports in parallel and returns the
+    /// first answer. Many routers only listen on some of them, and a firewall may
+    /// silently drop the rest.
+    @concurrent
+    static func gatewayLatencyMillis(to hosts: [String]) async -> Int? {
+        await withTaskGroup(of: Int?.self) { group in
+            for host in hosts {
+                for port: UInt16 in [53, 80, 443] {
+                    group.addTask { await latencyMillis(to: host, port: port) }
+                }
+            }
+            for await result in group {
+                if let result {
+                    group.cancelAll()
+                    return result
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Round-trip time of a TCP handshake to `host:port`, or `nil` on timeout or
+    /// error. A refused connection (RST) is a full round trip too, so it counts.
+    /// Never blocks a thread while waiting, and stops early when cancelled.
     @concurrent
     static func latencyMillis(
         to host: String,
-        port: UInt16 = 443,
+        port: UInt16,
         timeout: Duration = .seconds(2)
     ) async -> Int? {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return nil }
@@ -151,102 +182,39 @@ nonisolated enum NetworkManager {
         let queue = DispatchQueue(label: "Adapterd.latency")
         let start = ContinuousClock.now
 
-        let result: Int? = await withCheckedContinuation { continuation in
-            let resumer = ResumeOnce(continuation)
+        let result: Int? = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let resumer = ResumeOnce(continuation)
+                let elapsedMillis = { Int((ContinuousClock.now - start) / .milliseconds(1)) }
 
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    let elapsed = ContinuousClock.now - start
-                    resumer.resume(Int(elapsed / .milliseconds(1)))
-                case .failed, .cancelled:
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        resumer.resume(elapsedMillis())
+                    case .waiting(let error), .failed(let error):
+                        if case .posix(.ECONNREFUSED) = error {
+                            resumer.resume(elapsedMillis())
+                        } else {
+                            resumer.resume(nil)
+                        }
+                    case .cancelled:
+                        resumer.resume(nil)
+                    default:
+                        break
+                    }
+                }
+                connection.start(queue: queue)
+
+                queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout / .milliseconds(1)))) {
                     resumer.resume(nil)
-                default:
-                    break
                 }
             }
-            connection.start(queue: queue)
-
-            queue.asyncAfter(deadline: .now() + .milliseconds(Int(timeout / .milliseconds(1)))) {
-                resumer.resume(nil)
-            }
+        } onCancel: {
+            connection.cancel()
         }
 
         connection.cancel()
         return result
-    }
-
-    // MARK: Helpers
-
-    private static func preferredNetworksBySSID(from networks: Set<CWNetwork>) -> Set<CWNetwork> {
-        var preferredNetworks: [String: CWNetwork] = [:]
-
-        for network in networks {
-            guard let ssid = network.ssid, !ssid.isEmpty else {
-                continue
-            }
-
-            if let currentNetwork = preferredNetworks[ssid] {
-                if isPreferred(network, over: currentNetwork) {
-                    preferredNetworks[ssid] = network
-                }
-            } else {
-                preferredNetworks[ssid] = network
-            }
-        }
-
-        return Set(preferredNetworks.values)
-    }
-
-    private static func isPreferred(_ network: CWNetwork, over currentNetwork: CWNetwork) -> Bool {
-        let networkBandRank = bandRank(for: network)
-        let currentBandRank = bandRank(for: currentNetwork)
-
-        if networkBandRank != currentBandRank {
-            return networkBandRank > currentBandRank
-        }
-
-        return network.rssiValue > currentNetwork.rssiValue
-    }
-
-    private static func bandRank(for network: CWNetwork) -> Int {
-        switch network.wlanChannel?.channelBand {
-        case .band6GHz:
-            return 3
-        case .band5GHz:
-            return 2
-        case .band2GHz:
-            return 1
-        case .bandUnknown, nil:
-            return 0
-        @unknown default:
-            return 0
-        }
-    }
-
-    private static func signalBars(for rssi: Int) -> Double {
-        switch rssi {
-        case let rssi where rssi >= -60:
-            return 1.0
-        case let rssi where rssi >= -75:
-            return 0.66
-        default:
-            return 0.33
-        }
-    }
-
-    /// `nil` means the band is unknown; the view supplies the localized label.
-    private static func bandText(channel: CWChannel?) -> String? {
-        switch channel?.channelBand {
-        case .band6GHz:
-            return "6 GHz"
-        case .band5GHz:
-            return "5 GHz"
-        case .band2GHz:
-            return "2 GHz"
-        default:
-            return nil
-        }
     }
 }
 
@@ -280,6 +248,22 @@ nonisolated struct WiFiConnectionDetail: Hashable, Sendable {
 nonisolated struct NetworkServiceInfo: Hashable, Sendable {
     let ipAddress: String
     let subnetMask: String
+    /// IPv4 router (may be a CLAT placeholder on IPv6-only networks).
     let gateway: String
+    /// IPv6 router, usually link-local (`fe80::…`).
+    let gateway6: String
+    let interfaceName: String
     let dns: [String]
+
+    /// The router to show: IPv4 unless it is only a CLAT placeholder.
+    var displayGateway: String {
+        if !gateway.isEmpty, !GatewayAddress.isCLATPlaceholder(gateway) {
+            return gateway
+        }
+        return gateway6.isEmpty ? gateway : gateway6
+    }
+
+    var latencyTargets: [String] {
+        GatewayAddress.probeTargets(ipv4Router: gateway, ipv6Router: gateway6, interface: interfaceName)
+    }
 }

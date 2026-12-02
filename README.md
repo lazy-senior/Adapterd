@@ -5,35 +5,54 @@ Adapterd is a small macOS menu bar app for keeping an eye on local network adapt
 
 ## What it does right now
 
-- Lives in the macOS menu bar.
-- Shows nearby Wi-Fi networks.
-- Shows known Wi-Fi networks separately when macOS reports them.
-- Shows the currently connected Wi-Fi network.
-- Lets you start connecting to a Wi-Fi network and enter a password.
-- Lists Ethernet, Thunderbolt, and other network interfaces.
-- Opens the macOS Wi-Fi settings panel from the app.
+- Lives in the macOS menu bar. The icon shows the Wi-Fi signal (or the Personal Hotspot symbol) and the current network name.
+- **Wi-Fi tab**
+  - Current connection: signal (dBm), channel, band, gateway and gateway latency.
+  - Signal history chart (last ~10 minutes).
+  - Nearby networks in three sections, like the system Wi-Fi menu: Personal Hotspot, Known Networks, Other Networks. Sorted by signal, connected network first.
+  - Join a network (password prompt for secured networks).
+  - Link to the macOS Wi-Fi settings.
+- **Ethernet tab**: Ethernet, Thunderbolt and other adapters with IPv4/IPv6 and MAC address.
+- Notifications when the Wi-Fi connection drops or the signal stays weak.
+- English and German UI.
 
 ## Requirements
 
-- macOS
-- Xcode
-- Location permission enabled for the app
-
-macOS requires location permission before apps can read Wi-Fi network names. If the Wi-Fi list looks empty or network names are missing, check the app's location permission first.
+- macOS 14 Sonoma or later
+- Xcode 26 to build
+- **Location access**: macOS only reveals Wi-Fi network names to apps with location access. Adapterd asks on first launch. If you declined, the Wi-Fi tab shows a link to the privacy settings.
+- **Notifications** (optional) for the disconnect and weak-signal alerts.
 
 ## Running the app
 
-Open the project in Xcode and run the `Adapterd` scheme.
+Open the project in Xcode and run the `Adapterd` scheme, or build from the terminal:
 
-The app uses `MenuBarExtra`, so it does not open a normal app window. Look for the Adapterd icon in the menu bar after launch.
+```bash
+xcodebuild -project Adapterd.xcodeproj -scheme Adapterd -destination 'platform=macOS' build
+```
+
+The app uses `MenuBarExtra`, so it does not open a normal app window and has no Dock icon. Look for the Wi-Fi icon in the menu bar after launch. To quit, open the panel and click **Quit Adapterd** (⌘Q).
+
+## Tests
+
+```bash
+xcodebuild -project Adapterd.xcodeproj -scheme Adapterd -destination 'platform=macOS' test
+```
+
+The tests (Swift Testing) cover the pure logic in `Networking/NetworkLogic.swift`: signal thresholds, choosing the best access point per network, list ordering, adapter grouping, Personal Hotspot detection and notification rules.
 
 ## Project layout
 
-Most of the app is split into two areas:
-
-- `MenuBarExtraViews/` contains the SwiftUI views for the menu bar UI.
-- `Networking/` contains the CoreWLAN and SystemConfiguration code used to scan Wi-Fi networks and read network adapter information.
+- `MenuBarExtraViews/` contains the SwiftUI views for the menu bar panel.
+- `Networking/` contains the CoreWLAN and SystemConfiguration code:
+  - `NetworkManager` wraps the blocking system calls (always run off the main thread).
+  - `NetworkMonitor` refreshes every 10 seconds. While the panel is closed it only reads the current connection; the Wi-Fi scan, adapter list and latency check only run while the panel is open.
+  - `NetworkLogic` holds the testable decision logic.
+  - `LocationPermission` handles the location prompt.
+- `AdapterdTests/` contains the unit tests.
 
 ## Notes
 
 This is still a focused utility rather than a full network manager. macOS owns the real network configuration, and Adapterd mostly tries to make the common checks faster from the menu bar.
+
+Personal Hotspots are recognized by an Apple-specific element in their Wi-Fi beacon. Apple doesn't document it, so detection may miss some devices.
